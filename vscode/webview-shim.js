@@ -1,6 +1,7 @@
 // Runs inside the VS Code webview before app.js. Replaces the local server with messages to the plugin.
 (() => {
   const vscode = acquireVsCodeApi();
+  document.documentElement.classList.add('vscode'); // app.css takes the text sizes from VS Code under html.vscode
   const init = JSON.parse(document.querySelector('meta[name="mde-init"]').content);
   const pending = new Map();
   let nextId = 1;
