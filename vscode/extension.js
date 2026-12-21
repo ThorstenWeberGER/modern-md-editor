@@ -10,6 +10,33 @@ const { buildPrompt, splitReply } = require('./media/prompt.js');
 
 const VIEW_TYPE = 'modernMdEditor.editor';
 const MAX_ASK_CHARS = 150000;
+const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+const MAX_IMAGE = 10 * 1024 * 1024;
+
+// An image inside root as a data: URL, with the same rules as the app's /api/image: never outside root, never in a
+// hidden folder, only image types, at most 10 MB, read only. The webview never loads files itself.
+function readImage(root, rel) {
+  if (!root || typeof rel !== 'string' || !rel || rel.includes('\0')) throw new B.BackendError('Image not found');
+  let realRoot, real;
+  try {
+    realRoot = fs.realpathSync(root);
+    real = fs.realpathSync(path.resolve(realRoot, rel));
+  } catch (e) {
+    throw new B.BackendError('Image not found');
+  }
+  const inside = path.relative(realRoot, real);
+  if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) throw new B.BackendError('Image is outside the folder');
+  if (inside.split(path.sep).some((p) => p.startsWith('.'))) throw new B.BackendError('Image is in a hidden folder');
+  const mime = IMAGE_TYPES[path.extname(real).toLowerCase()];
+  if (!mime) throw new B.BackendError('Not an image file');
+  const st = fs.statSync(real);
+  if (!st.isFile()) throw new B.BackendError('Image not found');
+  if (st.size > MAX_IMAGE) throw new B.BackendError('Image is larger than 10 MB');
+  const data = fs.readFileSync(real);
+  if (data.length > MAX_IMAGE) throw new B.BackendError('Image is larger than 10 MB');
+  return { url: `data:${mime};base64,${data.toString('base64')}` };
+}
 
 function activate(context) {
   const provider = new EditorProvider(context);
@@ -113,20 +140,16 @@ class EditorProvider {
   async resolveCustomTextEditor(document, panel) {
     const webview = panel.webview;
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
-    // Images: the webview may also read the workspace folder (or the file's own folder), for <img> only (CSP).
+    // Images: the plugin reads them from the workspace folder (or the file's own folder) and sends data: URLs.
     const isFile = document.uri.scheme === undefined || document.uri.scheme === 'file';
-    const imageRoot = isFile ? (folder ? folder.uri : vscode.Uri.file(path.dirname(document.uri.fsPath))) : null;
-    webview.options = { enableScripts: true, localResourceRoots: imageRoot ? [this.media, imageRoot] : [this.media] };
+    const imageRoot = isFile ? (folder ? folder.uri.fsPath : path.dirname(document.uri.fsPath)) : null;
+    webview.options = { enableScripts: true, localResourceRoots: [this.media] };
     const relPath = folder ? path.relative(folder.uri.fsPath, document.uri.fsPath).split(path.sep).join('/') : path.basename(document.uri.fsPath);
     const branch = gitBranch(folder);
     const norm = (t) => t.replace(/\r\n/g, '\n');
     let lastFromWebview = null;
     const prefs = { ...(this.context.globalState.get('mde.prefs') || {}) };
-    const images = imageRoot ? {
-      imageRoot: webview.asWebviewUri(imageRoot).toString(),
-      imageDir: webview.asWebviewUri(vscode.Uri.file(path.dirname(document.uri.fsPath))).toString(),
-    } : {};
-    webview.html = this.html(webview, { file: relPath, folder: folder ? folder.name : '', branch, prefs, ...images });
+    webview.html = this.html(webview, { file: relPath, folder: folder ? folder.name : '', branch, prefs });
     this.activeUri = document.uri;
 
     const post = (msg) => webview.postMessage(msg);
@@ -138,6 +161,7 @@ class EditorProvider {
       '/api/settings': (body) => (body ? this.settingsSave(body) : this.settingsView()),
       '/api/settings/test': (body) => this.settingsTest(body || {}),
       '/api/ask': (body) => this.ask(body || {}, relPath),
+      '/api/image': (body, query) => readImage(imageRoot, query.get('path')), // path from the folder root
     };
     const subs = [
       webview.onDidReceiveMessage(async (m) => {
@@ -155,10 +179,11 @@ class EditorProvider {
           prefs[m.key] = m.value.slice(0, 40);
           await this.context.globalState.update('mde.prefs', prefs);
         } else if (m.type === 'request' && typeof m.id === 'number') {
-          const route = routes[String(m.url || '').split('?')[0]];
+          const [name, query] = String(m.url || '').split(/\?(.*)/s);
+          const route = routes[name];
           try {
             if (!route) throw new B.BackendError('Not available in VS Code');
-            post({ type: 'response', id: m.id, ok: true, data: await route(m.body) });
+            post({ type: 'response', id: m.id, ok: true, data: await route(m.body, new URLSearchParams(query || '')) });
           } catch (e) {
             post({ type: 'response', id: m.id, ok: false, error: e.message });
           }

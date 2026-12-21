@@ -482,6 +482,13 @@ html[data-skin="git"] .git .local-note { color: #c7ccff; }
 :root.vscode[data-skin="riso"] .brand { font-size: calc(var(--mde-ui) * 24 / 14); }
 :root.vscode[data-skin="riso"] .empty-title { font-size: calc(var(--mde-ui) * 32 / 14); }
 :root.vscode .ProseMirror, :root.vscode #source { font-size: var(--mde-doc); }
+/* Controls as compact as VS Code's own: bar 35 px, buttons 26 px, normal weight (at 13 px interface text; they scale with it). */
+:root.vscode .bar { min-height: calc(var(--mde-ui) * 35 / 13); padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
+:root.vscode button { font-weight: 400; padding: 0 calc(var(--mde-ui) * 10 / 13); min-height: calc(var(--mde-ui) * 26 / 13); line-height: 1.2; }
+:root.vscode .seg { padding: 2px; border-radius: 6px; }
+:root.vscode #settings-btn { padding: 0 calc(var(--mde-ui) * 5 / 13); }
+:root.vscode .seg button { min-height: calc(var(--mde-ui) * 22 / 13); border-radius: 4px; }
+:root.vscode .bubble button, :root.vscode .chips button, :root.vscode .change .undo { min-height: 0; padding: 3px 9px; }
 :root.vscode .ProseMirror pre { font-size: calc(var(--mde-doc) * 14 / 17); }
 :root.vscode .ProseMirror .md-html { font-size: calc(var(--mde-doc) * 13 / 17); }
 :root.vscode .ProseMirror table { font-size: calc(var(--mde-doc) * 15 / 17); }

@@ -107,12 +107,7 @@ function makeContext() {
   await page.route('http://mde.test/**', (route) => {
     const u = new URL(route.request().url());
     if (u.pathname === '/webview') return route.fulfill({ body: current.webview.html, contentType: 'text/html' });
-    if (u.pathname.startsWith('/ws/')) { // workspace files (images)
-      const rel = decodeURIComponent(u.pathname.slice(4));
-      const f = path.resolve(process.platform === 'win32' ? rel : '/' + rel);
-      if (!f.startsWith(root + path.sep) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
-      return route.fulfill({ body: fs.readFileSync(f), contentType: 'image/png' });
-    }
+    if (u.pathname.startsWith('/ws/')) return route.fulfill({ status: 404, body: '' }); // the webview never loads workspace files
     const f = path.join(EXT, 'media', decodeURIComponent(u.pathname));
     if (!f.startsWith(path.join(EXT, 'media')) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
     const type = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
@@ -219,23 +214,27 @@ function makeContext() {
   check('missing key: clear message', /no API key/.test(err), err);
   srv.close();
 
-  // images: relative paths from the workspace folder show as pictures, everything else as alt text
-  fs.writeFileSync(path.join(root, 'docs', 'shot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'));
-  const picsMd = '# Pictures\n\n![Shot](shot.png)\n\n![Root](/docs/shot.png)\n\n![Web](https://example.com/x.png)\n\n![Outside](../../outside.png)\n\n![Missing](nope.png)\n\nText.\n';
+  // images: relative paths from the workspace folder show as pictures (sent by the plugin as data: URLs), everything else as alt text
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+  fs.writeFileSync(path.join(root, 'docs', 'shot.png'), png);
+  fs.mkdirSync(path.join(root, '.hidden'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.hidden', 'shot.png'), png);
+  fs.writeFileSync(path.join(root, 'docs', 'notes.txt'), 'not an image');
+  const picsMd = '# Pictures\n\n![Shot](shot.png)\n\n![Root](/docs/shot.png)\n\n![Web](https://example.com/x.png)\n\n![Outside](../../outside.png)\n\n![Missing](nope.png)\n\n![Hidden](/.hidden/shot.png)\n\n![Text](notes.txt)\n\nText.\n';
   const picsFile = path.join(root, 'docs', 'pics.md');
   fs.writeFileSync(picsFile, picsMd);
   const pics = makeDoc(picsFile, vscode.EndOfLine.LF);
   current = { ...panel, webview: { ...panel.webview, options: {}, html: '' } };
   await provider.resolveCustomTextEditor(pics, current, {});
-  check('webview may read the workspace folder', (current.webview.options.localResourceRoots || []).some((u) => u.fsPath === root), current.webview.options.localResourceRoots);
+  check('webview reads only the plugin files', (current.webview.options.localResourceRoots || []).every((u) => u.fsPath === path.join(EXT, 'media')), current.webview.options.localResourceRoots);
   await page.goto('http://mde.test/webview');
   await page.locator('#editor h1').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('#editor img.md-img')].filter((i) => i.complete && i.naturalWidth > 0).length === 2, null, { timeout: 5000 }).catch(() => {});
-  const shown = await page.$$eval('#editor img.md-img', (els) => els.map((e) => e.alt + ':' + e.naturalWidth));
-  check('relative and root images show as pictures', JSON.stringify(shown) === JSON.stringify(['Shot:1', 'Root:1']), shown);
-  await page.waitForFunction(() => document.querySelectorAll('#editor .md-image').length === 3, null, { timeout: 3000 }).catch(() => {});
+  const shown = await page.$$eval('#editor img.md-img', (els) => els.map((e) => e.alt + ':' + e.naturalWidth + ':' + e.src.slice(0, 21)));
+  check('relative and root images show as pictures', JSON.stringify(shown) === JSON.stringify(['Shot:1:data:image/png;base64', 'Root:1:data:image/png;base64']), shown);
+  await page.waitForFunction(() => document.querySelectorAll('#editor .md-image').length === 5, null, { timeout: 3000 }).catch(() => {});
   const alts = await page.$$eval('#editor .md-image', (els) => els.map((e) => e.textContent));
-  check('web, outside and missing images show alt text', JSON.stringify(alts) === JSON.stringify(['Web', 'Outside', 'Missing']), alts);
+  check('web, outside, missing, hidden and non-image files show alt text', JSON.stringify(alts) === JSON.stringify(['Web', 'Outside', 'Missing', 'Hidden', 'Text']), alts);
   await page.locator('#editor p', { hasText: 'Text.' }).click();
   await page.keyboard.press('End'); await page.keyboard.type(' More.');
   await new Promise((r) => setTimeout(r, 400));

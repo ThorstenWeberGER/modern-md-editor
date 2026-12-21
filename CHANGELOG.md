@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release is a pre-release: things may still change between minor versions.
 
+## 0.10.1 (2026-12-21)
+
+- **Images show in the VS Code plugin again:** in real VS Code, pictures such as the README banner showed only their description. The plugin now reads the picture itself and sends it to the page, as the app does, with the same rules (inside the workspace folder, no hidden folders, image files only, at most 10 MB). The webview no longer loads files from the workspace folder at all.
+- **VS Code plugin: controls sized like VS Code.** The top bar is as tall as VS Code's own bars (35 px instead of 52 px), and the buttons are 26 px high in normal weight, like VS Code's buttons. They scale with VS Code's interface size.
+
 ## 0.10.0 (2026-12-21)
 
 - **Images show as pictures in the app too:** `![Screenshot](docs/shot.png)` now shows the picture in the Windows app, the local app and browser mode, as it already did in the VS Code plugin. Paths work relative to the file and, with a leading `/`, from the repo or folder root. Any image in the repo shows, committed or not. Python checks every path and sends the picture; images outside the folder, in hidden folders such as `.git`, over 10 MB, and images from the web (the app makes no requests to the internet) keep showing their description.
