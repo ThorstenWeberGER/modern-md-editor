@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>modern-md-editor hero banner</title>
+<!--
+  Source for docs/hero-banner.png. Regenerate with:
+      python docs/render_banner.py
+  (renders this file at 1200x420 CSS px, 2x scale -> 2400x840 PNG)
+
+  Message: a markdown editor for Git repos where you discuss a passage with
+  Claude and Claude changes it only when you say so. The right side is the real
+  UI (images/editor.png, taken from the preview build), not a mock-up: a thread
+  with two options, "use B", and the change as a diff with Undo. Behind it, the
+  same file in the Departure board skin (images/skin-departure.png).
+
+  Colours: clay = the Claude mark in the app, used as the accent.
+-->
+<style>
+  @font-face { font-family: "Inter"; font-weight: 100 900; src: url("fonts/inter-latin-wght-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
+  :root {
+    --ink: #ece8e4;
+    --ink-soft: #b0a9a2;
+    --line: #322b27;
+    --clay: #d9774f;
+    --clay-bright: #f08d63;
+    --clay-soft: #f8c9b2;
+    --white: #f7f4f1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 420px; }
+  body {
+    font-family: "Inter", "Segoe UI", sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(640px 420px at 80% 44%, rgba(217,119,79,.24) 0%, rgba(217,119,79,0) 66%),
+      radial-gradient(460px 300px at 100% 100%, rgba(255,210,31,.10) 0%, rgba(255,210,31,0) 70%),
+      radial-gradient(520px 360px at 4% 8%, rgba(248,201,178,.06) 0%, rgba(248,201,178,0) 70%),
+      linear-gradient(135deg, #0a0807 0%, #0d0b0a 55%, #14100d 100%);
+  }
+  .banner {
+    width: 1200px; height: 420px; position: relative; overflow: hidden;
+    display: grid; grid-template-columns: 560px 1fr; align-items: center;
+    padding-left: 60px;
+  }
+  /* faint ruled lines, like a page */
+  .banner::before {
+    content: ""; position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(236,232,228,.05) 1px, transparent 1px);
+    background-size: 100% 26px;
+    mask-image: linear-gradient(100deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,0) 46%);
+    -webkit-mask-image: linear-gradient(100deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,0) 46%);
+  }
+  .copy { position: relative; z-index: 2; max-width: 520px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 9px;
+    font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--clay-bright);
+    background: rgba(217,119,79,.11);
+    border: 1px solid rgba(240,141,99,.42);
+    border-radius: 999px; padding: 7px 15px 7px 11px; margin-bottom: 18px;
+  }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clay-bright); box-shadow: 0 0 9px var(--clay-bright); }
+  h1 { font-size: 62px; line-height: 1; font-weight: 800; letter-spacing: -2px; color: var(--white); white-space: nowrap; }
+  h1 .md { font-family: "JetBrains Mono", Consolas, monospace; font-weight: 700; color: var(--clay-bright); letter-spacing: -2px; }
+  .tagline { margin-top: 14px; font-size: 25px; line-height: 1.25; font-weight: 500; color: var(--ink); letter-spacing: -.2px; }
+  .tagline em { font-style: normal; color: var(--clay-soft); }
+  .sub { margin-top: 12px; font-size: 16px; line-height: 1.5; color: var(--ink-soft); max-width: 490px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 20px; }
+  .chip {
+    font-family: "JetBrains Mono", Consolas, monospace; font-size: 12.5px; font-weight: 500; color: var(--ink);
+    border: 1px solid var(--line); background: rgba(24,20,18,.85);
+    border-radius: 6px; padding: 5px 9px;
+  }
+  .chip b { color: var(--clay-bright); font-weight: 700; }
+
+  .stage { position: relative; height: 420px; perspective: 1500px; z-index: 1; }
+  .shot {
+    position: absolute; border-radius: 10px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.10);
+    transform-origin: 0% 50%;
+  }
+  .shot img { display: block; width: 100%; }
+  .back {
+    left: 150px; top: 8px; width: 560px; opacity: .55;
+    transform: rotateY(-17deg) rotateX(5deg) rotateZ(-1deg);
+    box-shadow: 0 30px 70px rgba(0,0,0,.6);
+  }
+  .front {
+    left: 40px; top: 50px; width: 620px;
+    transform: rotateY(-17deg) rotateX(5deg) rotateZ(-1deg);
+    box-shadow: 0 40px 90px rgba(0,0,0,.7), 0 0 70px rgba(217,119,79,.22);
+    mask-image: linear-gradient(180deg, #000 72%, rgba(0,0,0,0) 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 72%, rgba(0,0,0,0) 100%);
+  }
+</style>
+</head>
+<body>
+  <div class="banner">
+    <div class="copy">
+      <div class="eyebrow"><span class="dot"></span>Markdown editor for Git repos</div>
+      <h1>Modern <span class="md">MD</span> Editor</h1>
+      <p class="tagline">Edit markdown like a doc. <em>Claude</em> changes it only when you say so.</p>
+      <p class="sub">Discuss any passage with Claude in a side panel, then commit and push. Runs as a local app, an executable or in VS Code.</p>
+      <div class="chips">
+        <span class="chip"><b>3</b> ways to run</span>
+        <span class="chip"><b>3</b> AI backends</span>
+        <span class="chip"><b>7</b> skins</span>
+        <span class="chip"><b>0</b> Python packages</span>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="shot back"><img src="images/skin-departure.png" alt=""></div>
+      <div class="shot front"><img src="images/editor.png" alt=""></div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modern MD Editor</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <section class="git" aria-label="Repository and Git">
+      <strong class="brand">Modern <br>MD Editor</strong>
+      <label class="lbl" for="repo">Repository</label>
+      <div class="inline">
+        <select id="repo"></select>
+        <button id="add-repo" type="button" title="Clone a repo from GitHub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+      </div>
+      <div id="add-row" class="inline" hidden>
+        <input id="clone-url" type="text" placeholder="owner/name or GitHub URL" aria-label="Repository to clone" autocomplete="off">
+        <button id="clone-go" type="button" class="accent">Clone</button>
+      </div>
+      <label class="lbl" for="branch">Branch</label>
+      <div class="inline">
+        <select id="branch" title="Current branch"></select>
+        <button id="fetch" type="button" title="Fetch from GitHub to refresh the branch list" aria-label="Fetch"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg></button>
+      </div>
+      <input id="newbranch" type="text" placeholder="New branch (optional)" aria-label="New branch name" autocomplete="off">
+      <input id="message" type="text" placeholder="Commit message" aria-label="Commit message" autocomplete="off">
+      <button id="save" type="button" class="accent" disabled>Save and push</button>
+      <p id="status" class="status" role="status"></p>
+    </section>
+
+    <div class="files-head">
+      <span class="lbl">Files</span>
+      <input id="filter" type="search" placeholder="Filter files" aria-label="Filter files">
+    </div>
+    <ul id="files"></ul>
+  </aside>
+
+  <main class="work">
+    <div class="bar">
+      <span id="path" class="path">No file open</span>
+      <span id="state" class="state"></span>
+      <div class="seg" role="group" aria-label="Editor mode">
+        <button id="mode-fmt" class="on" type="button">Formatted</button>
+        <button id="mode-md" type="button">Markdown</button>
+      </div>
+      <button id="ask-btn" type="button" class="accent" title="Ask about the selection, or the whole file"><svg class="ico fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 7.3 7.3 2.2-7.3 2.2L12 21.5l-2.2-7.3L2.5 12l7.3-2.2z"/></svg>Ask Claude</button>
+      <button id="settings-btn" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+    <div id="notice" class="notice" hidden></div>
+    <div class="body">
+    <div id="canvas" class="canvas">
+      <div id="empty" class="empty"><p class="empty-title">Pick a file to start writing</p><p>Choose a repository and branch on the left, then open one of its markdown files. Select text to format it or to ask Claude.</p></div>
+      <div id="page" class="page" hidden><div id="editor" class="prose"></div></div>
+      <textarea id="source" hidden spellcheck="false" aria-label="Markdown source"></textarea>
+    </div>
+    <aside id="claude" class="claude" aria-label="Claude threads">
+      <div class="claude-head"><svg class="ico fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 7.3 7.3 2.2-7.3 2.2L12 21.5l-2.2-7.3L2.5 12l7.3-2.2z"/></svg><strong>Claude</strong><span id="thread-count" class="muted"></span></div>
+      <div id="threads" class="threads"></div>
+      <div id="claude-empty" class="claude-empty">
+        <p>Select text and click <b>Ask Claude</b> to discuss it.</p>
+        <p>Claude talks options through with you here. It changes the document only when you ask it to, and you can undo every change.</p>
+      </div>
+    </aside>
+    </div>
+  </main>
+</div>
+
+<div id="bubble" class="bubble" hidden>
+  <div id="bubble-main" class="bubble-row">
+    <button data-cmd="bold" title="Bold"><b>B</b></button>
+    <button data-cmd="italic" title="Italic"><i>I</i></button>
+    <button data-cmd="strike" title="Strikethrough"><s>S</s></button>
+    <button data-cmd="code" title="Code">&lt;/&gt;</button>
+    <button id="b-link" title="Link">Link</button>
+    <span class="sep"></span>
+    <button data-cmd="h1" title="Heading 1">H1</button>
+    <button data-cmd="h2" title="Heading 2">H2</button>
+    <button data-cmd="bullet" title="Bullet list">&bull; List</button>
+    <button data-cmd="ordered" title="Numbered list">1. List</button>
+    <button data-cmd="quote" title="Quote">Quote</button>
+    <span class="sep"></span>
+    <button id="b-ask" class="ask-chip" title="Ask Claude about this selection"><svg class="ico fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 7.3 7.3 2.2-7.3 2.2L12 21.5l-2.2-7.3L2.5 12l7.3-2.2z"/></svg>Ask Claude</button>
+  </div>
+  <div id="bubble-link" class="bubble-row" hidden>
+    <input id="link-url" type="text" placeholder="https://" aria-label="Link address" autocomplete="off">
+    <button id="link-apply" type="button">Apply</button>
+    <button id="link-cancel" type="button">Cancel</button>
+  </div>
+</div>
+
+<div id="settings" class="settings" role="dialog" aria-label="Settings" hidden>
+  <h2>Settings</h2>
+  <fieldset>
+    <legend class="lbl">Skin</legend>
+    <div id="skins"></div>
+  </fieldset>
+  <section class="ai-sec" aria-labelledby="ai-h">
+    <h3 id="ai-h" class="lbl">AI backend</h3>
+    <div id="ai" class="ai"></div>
+  </section>
+  <label class="check"><input id="personal" type="checkbox">
+    <span>Use my Claude instructions<span class="hint">Sends your personal CLAUDE.md (in ~/.claude) with every question, so Claude follows your writing rules. Your hooks and connected tools stay off.</span></span>
+  </label>
+  <p id="version" class="version"></p>
+</div>
+
+<div id="slash" class="slash" hidden role="listbox" aria-label="Insert block"></div>
+
+
+<script src="/static/editor.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

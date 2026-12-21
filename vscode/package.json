@@ -1,0 +1,72 @@
+{
+  "name": "modern-md-editor",
+  "displayName": "Modern MD Editor",
+  "description": "Edit markdown like a document, and discuss passages with Claude in a side panel. Claude changes the text only when you ask.",
+  "version": "0.5.0",
+  "publisher": "thorstenweberger",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ThorstenWeberGER/modern-md-editor"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "markdown",
+    "editor",
+    "claude",
+    "wysiwyg"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "modernMdEditor.editor",
+        "displayName": "Modern MD Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "modernMdEditor.open",
+        "title": "Open in Modern MD Editor",
+        "category": "Markdown"
+      },
+      {
+        "command": "modernMdEditor.openAsText",
+        "title": "Reopen as Text",
+        "category": "Modern MD Editor"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "modernMdEditor.open",
+          "when": "resourceLangId == markdown && activeCustomEditorId != 'modernMdEditor.editor'",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "modernMdEditor.open",
+          "when": "resourceLangId == markdown"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node build.js",
+    "package": "node build.js && npx --yes @vscode/vsce@3 package --no-dependencies --allow-missing-repository -o modern-md-editor.vsix"
+  },
+  "preview": true
+}

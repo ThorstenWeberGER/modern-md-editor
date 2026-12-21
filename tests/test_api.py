@@ -1,0 +1,168 @@
+import json, os, subprocess, sys, time, urllib.request, urllib.error, re, http.client
+
+ROOT = "/tmp/mdtest/work"
+env = {**os.environ, "PATH": "/tmp/mdtest/bin:" + os.environ["PATH"],
+       "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url./tmp/mdtest/remotes/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/",
+       "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
+       "CLAUDE_CONFIG_DIR": "/tmp/mdtest/cfg", "MDE_CONFIG_DIR": "/tmp/mdtest/config"}
+env.pop("PYTHONUNBUFFERED", None)  # the start-up URL must show even when output is a pipe (Git Bash)
+srv = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","md_editor.py"), ROOT, "--port", "8890", "--no-browser"],
+                       stdout=subprocess.PIPE, text=True, env=env)
+url = None
+for line in srv.stdout:
+    if line.startswith("Open:"):
+        url = line.split("Open:")[1].strip(); break
+tok = url.split("t=")[1]
+BASE = "http://127.0.0.1:8890"
+fails = []
+
+def call(path, body=None, token=tok, host=None):
+    h = {"X-Token": token} if token else {}
+    if body is not None: h["Content-Type"] = "application/json"
+    if host: h["Host"] = host
+    req = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, headers=h)
+    try:
+        with urllib.request.urlopen(req) as r: return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try: return e.code, json.loads(e.read())
+        except Exception: return e.code, {}
+
+def check(name, cond, extra=""):
+    print(("PASS " if cond else "FAIL ") + name + (" " + str(extra) if not cond else ""))
+    if not cond: fails.append(name)
+
+def git(repo, *a): return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, env=env).stdout.strip()
+
+try:
+    s, j = call("/api/repos"); check("repos listed", s == 200 and [r["name"] for r in j] == ["alpha", "beta"] and j[0]["branch"] == "main", j)
+    s, j = call("/api/files?repo=alpha"); check("only tracked md", j.get("files") == ["README.md", "docs/guide.md", "docs/html.md"], j)
+    s, j = call("/api/file?repo=alpha&path=docs/guide.md"); check("crlf normalised to lf", "\r" not in j["content"] and j["content"].startswith("# Guide\n"), j)
+    s, j = call("/api/file?repo=alpha&path=README.md"); check("front matter kept in content", j["content"].startswith("---\ntitle: Hello"), j)
+    s, j = call("/api/repos", token="bad"); check("bad token refused", s == 403)
+    s, j = call("/api/repos", token=""); check("no token refused", s == 403)
+    s, j = call("/api/repos", host="evil.example.com"); check("foreign Host refused", s == 403)
+    for p in ["../beta/beta.md", "untracked.md", "notes.txt", "/etc/passwd", "docs/../README.md"]:
+        s, j = call("/api/file?repo=alpha&path=" + urllib.request.quote(p)); check("path refused: " + p, s == 404, (s, j))
+    s, j = call("/api/files?repo=../beta"); check("repo name refused", s == 404)
+    c = http.client.HTTPConnection("127.0.0.1", 8890); c.request("GET", "/"); r = c.getresponse(); check("index needs token", r.status == 403); r.read()
+    c.request("GET", "/?t=" + tok); r = c.getresponse(); html = r.read().decode(); check("index served with CSP", r.status == 200 and "Content-Security-Policy" in dict(r.getheaders()) and "Modern MD Editor" in html)
+    c.request("GET", "/static/../md_editor.py"); r = c.getresponse(); check("static traversal refused", r.status == 404); r.read()
+
+    # branches, checkout, clone
+    s, j = call("/api/branches?repo=alpha&fetch=1")
+    check("branches: current, local, remote-only", s == 200 and j["current"] == "main" and set(j["local"]) == {"main", "feature/local"} and j["remote_only"] == ["feature/remote"] and "fetch_error" not in j, j)
+    s, j = call("/api/checkout", {"repo": "alpha", "branch": "feature/local"}); check("checkout local branch", s == 200 and j["branch"] == "feature/local", (s, j))
+    s, j = call("/api/checkout", {"repo": "alpha", "branch": "main"}); check("checkout back to main", s == 200 and j["branch"] == "main")
+    s, j = call("/api/checkout", {"repo": "alpha", "branch": "feature/remote"})
+    check("checkout remote-only branch creates tracking branch", s == 200 and j["branch"] == "feature/remote" and "tracking" in git(f"{ROOT}/alpha", "status", "-sb") or "origin/feature/remote" in git(f"{ROOT}/alpha", "status", "-sb"), (s, j))
+    s, j = call("/api/file?repo=alpha&path=README.md"); check("files come from the checked-out branch", "Remote branch text." in j["content"], j)
+    s, j = call("/api/branches?repo=alpha"); check("remote branch no longer remote-only", j["remote_only"] == [] and "feature/remote" in j["local"], j)
+    open(f"{ROOT}/alpha/README.md", "a").write("dirty\n")
+    s, j = call("/api/checkout", {"repo": "alpha", "branch": "main"}); check("checkout refused with uncommitted changes", s == 400 and "uncommitted" in j.get("error", ""), (s, j))
+    git(f"{ROOT}/alpha", "checkout", "--", "README.md")
+    s, j = call("/api/checkout", {"repo": "alpha", "branch": "main"}); check("checkout main after cleanup", s == 200 and j["branch"] == "main", (s, j))
+    s, j = call("/api/checkout", {"repo": "alpha", "branch": "nope"}); check("unknown branch 404", s == 404)
+    for bad in ["-x", "bad..name", ""]:
+        s, j = call("/api/checkout", {"repo": "alpha", "branch": bad}); check("invalid branch refused: %r" % bad, s == 400, (s, j))
+    s, j = call("/api/clone", {"url": "o/gamma"}); check("clone owner/name", s == 200 and j["name"] == "gamma", (s, j))
+    s, j = call("/api/repos"); check("cloned repo discovered", "gamma" in [r["name"] for r in j])
+    s, j = call("/api/files?repo=gamma"); check("cloned repo files", j.get("files") == ["gamma.md"], j)
+    s, j = call("/api/clone", {"url": "https://github.com/o/gamma"}); check("clone into existing folder refused", s == 400 and "already exists" in j["error"], (s, j))
+    for bad in ["https://evil.example.com/o/x", "/etc/passwd", "-oProxyCommand=x/y", "./x/y", "file:///tmp/x", "o/missing-repo"]:
+        s, j = call("/api/clone", {"url": bad}); check("clone refused: " + bad, s == 400, (s, j))
+    check("failed clone leaves no folder", not os.path.exists(f"{ROOT}/missing-repo"))
+    check("ssh form accepted by validator", call("/api/clone", {"url": "git@github.com:o/nope"})[0] == 400)  # fails at git, not at validation
+
+    # save: new branch, CRLF kept, front matter text untouched, pushed
+    s, j = call("/api/file?repo=alpha&path=docs/guide.md")
+    new = j["content"].replace("Second paragraph.", "Edited paragraph.")
+    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new, "message": "Edit guide", "new_branch": "edit/guide"})
+    check("save committed and pushed", s == 200 and j.get("committed") and j.get("pushed") and j["branch"] == "edit/guide", (s, j))
+    check("local branch is edit/guide", git(f"{ROOT}/alpha", "rev-parse", "--abbrev-ref", "HEAD") == "edit/guide")
+    remote = subprocess.run(["git", "--git-dir", "/tmp/mdtest/remotes/alpha.git", "show", "edit/guide:docs/guide.md"], capture_output=True, env=env).stdout
+    check("remote has CRLF + edit", b"Edited paragraph.\r\n" in remote and b"\r\n\r\n" in remote and b"Second" not in remote, remote)
+    check("commit message used", git(f"{ROOT}/alpha", "log", "-1", "--format=%s") == "Edit guide")
+    check("only that file committed", git(f"{ROOT}/alpha", "show", "--stat", "--format=", "HEAD").count("|") == 1)
+    check("untracked file untouched", open(f"{ROOT}/alpha/untracked.md").read() == "untracked\n")
+    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new})
+    check("unchanged save is a no-op", s == 200 and j.get("committed") is False, j)
+    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new + "x", "new_branch": "main"})
+    check("existing branch name refused", s == 400 and "already exists" in j.get("error", ""), (s, j))
+    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new + "x", "new_branch": "bad name..x"})
+    check("invalid branch name refused", s == 400, (s, j))
+    check("refused saves left file alone", open(f"{ROOT}/alpha/docs/guide.md", "rb").read().endswith(b"Edited paragraph.\r\n"))
+    s, j = call("/api/save", {"repo": "alpha", "path": "untracked.md", "content": "x"}); check("save to untracked path refused", s == 404)
+    # commit on current branch without new branch
+    s, j = call("/api/save", {"repo": "alpha", "path": "README.md", "content": "---\ntitle: Hello\ntags: [a]\n---\n# Alpha readme\n\nChanged.\n"})
+    check("save on current branch, default message", s == 200 and j["committed"] and j["branch"] == "edit/guide" and git(f"{ROOT}/alpha", "log", "-1", "--format=%s") == "Update README.md", (s, j))
+    # push failure keeps the commit
+    subprocess.run(["git", "-C", f"{ROOT}/beta", "remote", "set-url", "origin", "/nonexistent/x.git"], env=env)
+    s, j = call("/api/save", {"repo": "beta", "path": "beta.md", "content": "# Beta\n\nChanged.\n", "new_branch": "x"})
+    check("push failure reported, commit kept", s == 200 and j["committed"] and j["pushed"] is False and j.get("push_error"), (s, j))
+    check("commit exists locally after failed push", git(f"{ROOT}/beta", "log", "-1", "--format=%s") == "Update beta.md")
+
+    # ask: one thread turn via the CLI backend
+    U = lambda t: {"role": "user", "text": t}
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "messages": [U("how could this read better?")], "selection": "Changed.", "document": "# Alpha\n\nChanged."})
+    prompt = open("/tmp/mdtest/last_prompt.txt").read()
+    args = open("/tmp/mdtest/last_args.txt").read().split()
+    check("CLI runs without personal settings", args == ["-p", "--setting-sources", "project,local"], args)
+    check("discussion: reply, no replacement", s == 200 and "Which one" in j["text"] and j["replacement"] is None, (s, j))
+    check("prompt has passage, document, conversation", "<passage>\nChanged." in prompt and "<document>" in prompt and '<message from="author">\nhow could' in prompt)
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "selection": "Changed.", "document": "# Alpha\n\nChanged.",
+                             "messages": [U("how could this read better?"), {"role": "claude", "text": "A or B?"}, U("use B")]})
+    check("apply: reply and replacement split", s == 200 and j["text"] == "I used option B." and j["replacement"] == "**Rewritten** by fake claude", (s, j))
+    check("history sent in order", '<message from="claude">\nA or B?' in open("/tmp/mdtest/last_prompt.txt").read())
+    # personal Claude instructions: only the CLAUDE.md file, never hooks or MCP servers
+    apply_body = {"repo": "alpha", "path": "README.md", "selection": "Changed.", "document": "# Alpha\n\nChanged.",
+                  "messages": [U("how could this read better?"), {"role": "claude", "text": "A or B?"}, U("use B")]}
+    s, j = call("/api/ask", {**apply_body, "personal": True})
+    args = open("/tmp/mdtest/last_args.txt").read().split()
+    check("personal: CLAUDE.md appended, settings still limited",
+          args == ["-p", "--setting-sources", "project,local", "--append-system-prompt-file", "/tmp/mdtest/cfg/CLAUDE.md"], args)
+    check("personal: closing line after the block kept in the reply",
+          s == 200 and j["text"] == "I used option B.\n\nShould I also shorten the next one?" and j["replacement"] == "**Rewritten** by fake claude", (s, j))
+    s, j = call("/api/ask", {**apply_body, "personal": "yes"})
+    check("personal must be exactly true", open("/tmp/mdtest/last_args.txt").read().split() == ["-p", "--setting-sources", "project,local"])
+    # settings: the CLI is found and answers the connection test
+    s, v = call("/api/settings")
+    check("settings: CLI found", s == 200 and v["cli"]["found"] is True and v["backend"] == "auto", v)
+    s, r = call("/api/settings/test", {"backend": "cli"})
+    check("test connection: CLI answers", s == 200 and r["ok"] is True and "Two options" in r["reply"], r)
+    # the preview and the VS Code plugin build the same prompt as the server
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    import md_editor as m
+    msgs = [{"role": "user", "text": "Make it short"}, {"role": "claude", "text": "A or B?"}, {"role": "user", "text": "use B"}]
+    js = subprocess.run(["node", "-e", "const p=require(process.argv[1]);const m=JSON.parse(process.argv[2]);"
+                         "console.log(JSON.stringify([p.buildPrompt('docs/a.md',m,'Sel','Doc\\nbody'),p.buildPrompt('docs/a.md',m,'','Doc'),p.splitReply('Used B.\\n<replace>\\nNew\\n</replace>\\nNext?')]))",
+                         os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared", "prompt.js"), json.dumps(msgs)], capture_output=True, text=True)
+    jsout = json.loads(js.stdout)
+    check("shared/prompt.js matches the server", jsout[0] == m.build_prompt("docs/a.md", msgs, "Sel", "Doc\nbody") and jsout[1] == m.build_prompt("docs/a.md", msgs, "", "Doc")
+          and jsout[2] == dict(zip(("text", "replacement"), m.split_reply("Used B.\n<replace>\nNew\n</replace>\nNext?"))), js.stderr or jsout)
+    # fonts: bundled files only
+    for path, want in (("/static/fonts/literata-latin-wght-normal.woff2", 200), ("/static/fonts/missing.woff2", 404),
+                       ("/static/fonts/OFL-literata.txt", 404), ("/static/fonts/../app.css", 404), ("/static/fonts/x/../../md_editor.woff2", 404)):
+        conn = http.client.HTTPConnection("127.0.0.1", 8890); conn.request("GET", path); r = conn.getresponse(); r.read()
+        check(f"font route {path} -> {want}", r.status == want and (want != 200 or r.getheader("Content-Type") == "font/woff2"), r.status)
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "messages": [U("x")], "document": "# A"})
+    check("whole-file thread has no passage", s == 200 and "<passage>" not in open("/tmp/mdtest/last_prompt.txt").read() and "the whole document" in open("/tmp/mdtest/last_prompt.txt").read())
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "messages": [{"role": "claude", "text": "x"}]}); check("last message must be the user's", s == 400)
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "messages": [{"role": "system", "text": "x"}]}); check("bad role refused", s == 400)
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "messages": [U("  ")]}); check("empty message refused", s == 400)
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "instruction": "old style"}); check("old request shape refused", s == 400)
+    s, j = call("/api/ask", {"repo": "alpha", "path": "nope.md", "messages": [U("x")]}); check("ask on unknown file refused", s == 404)
+    s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "messages": [U("x")], "document": "a" * 200000}); check("oversize ask refused", s == 413)
+
+    # ssh never waits for a passphrase; the user's own ssh command is kept
+    saved = {k: os.environ.pop(k, None) for k in ("GIT_SSH", "GIT_SSH_COMMAND")}
+    m.setup_ssh_batch_mode(ROOT)
+    check("ssh batch mode by default", m.GIT_ENV.get("GIT_SSH_COMMAND") == "ssh -o BatchMode=yes", m.GIT_ENV.get("GIT_SSH_COMMAND"))
+    subprocess.run(["git", "-C", f"{ROOT}/alpha", "config", "core.sshCommand", "C:/Windows/System32/OpenSSH/ssh.exe"])
+    m.setup_ssh_batch_mode(f"{ROOT}/alpha")
+    check("own core.sshCommand kept", m.GIT_ENV.get("GIT_SSH_COMMAND") == "C:/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes", m.GIT_ENV.get("GIT_SSH_COMMAND"))
+    subprocess.run(["git", "-C", f"{ROOT}/alpha", "config", "--unset", "core.sshCommand"])
+    for k, v in saved.items():
+        if v is not None: os.environ[k] = v
+finally:
+    srv.terminate()
+print("\nFAILED:" if fails else "\nALL PASSED", fails)

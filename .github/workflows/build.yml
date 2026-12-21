@@ -1,0 +1,109 @@
+# Tests, then builds the executables (Windows, macOS, Linux) and the VS Code plugin.
+# A tag like v0.5.0 also publishes them as a GitHub release. Versions before 1.0.0 are marked as pre-releases.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Install test tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q dbus-daemon gnome-keyring libsecret-tools
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+      - name: One version everywhere
+        run: python tests/test_version.py ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+      - name: Server tests
+        run: |
+          git config --global user.name ci && git config --global user.email ci@example.com
+          bash tests/setup_repos.sh && python tests/test_api.py | tee out.txt && grep -q "ALL PASSED" out.txt
+          bash tests/setup_repos.sh && sh tests/with_keyring.sh python tests/test_api_key.py | tee out.txt && grep -q "ALL PASSED" out.txt
+          sh tests/with_keyring.sh python tests/test_keystore.py | tee out.txt && grep -q "ALL PASSED" out.txt
+      - name: Browser tests
+        run: bash tests/setup_repos.sh && sh tests/with_keyring.sh python tests/test_ui.py | tee out.txt && grep -q "ALL PASSED" out.txt
+      - name: VS Code plugin tests
+        run: |
+          bash tests/setup_repos.sh
+          node vscode/build.js
+          PATH=/tmp/mdtest/bin:$PATH node vscode/test/test_vscode.js
+
+  executable:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: modern-md-editor-windows.exe, file: dist/modern-md-editor.exe }
+          - { os: macos-latest, name: modern-md-editor-macos, file: dist/modern-md-editor }
+          - { os: ubuntu-latest, name: modern-md-editor-linux, file: dist/modern-md-editor }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Plugin starts the claude CLI correctly on this system
+        run: node vscode/test/test_cli.js
+      - name: API keys are stored encrypted (DPAPI on Windows, Keychain on macOS)
+        if: runner.os != 'Linux'
+        run: python tests/test_keystore.py
+      - name: Build
+        run: |
+          pip install pyinstaller==6.22.3
+          python packaging/build_exe.py
+      - name: Smoke test
+        run: python packaging/smoke_test.py ${{ matrix.file }}
+      - name: Name the file for its system
+        shell: bash
+        run: mkdir out && cp "${{ matrix.file }}" "out/${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.name }}", path: "out/${{ matrix.name }}" }
+
+  vscode:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Package the plugin
+        working-directory: vscode
+        run: npm run package
+      - uses: actions/upload-artifact@v4
+        with: { name: modern-md-editor.vsix, path: vscode/modern-md-editor.vsix }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [executable, vscode]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          PRE=""
+          case "$TAG" in v0.*|*-*) PRE="--prerelease" ;; esac
+          gh release create "$TAG" files/* --repo "${{ github.repository }}" --title "Modern MD Editor ${TAG#v}" --generate-notes $PRE

@@ -1,0 +1,124 @@
+# Modern MD Editor: Spec (0.5.0)
+
+## Goal
+Open markdown files from local Git repos, edit them in a Docs-style formatted editor, and save them back as a commit pushed to GitHub. Discuss any passage with Claude in a side panel, and let Claude change it when you say so.
+
+## Three ways to run it
+- **Local app:** `python md_editor.py <folder>` starts a local server and opens the browser. Python standard library only.
+- **Executables:** the same app packed with Python into one file per system (Windows, macOS, Linux), so no Python install is needed. Git must still be installed. Built by GitHub Actions on each system and attached to a GitHub release for each version tag.
+- **VS Code plugin:** opens `.md` files in the same editor, Claude panel and skins inside VS Code ("Open in Modern MD Editor", or Open With). VS Code owns the file: every change goes into VS Code's document, VS Code saves, and branches, commits and push use VS Code's own git tools. The git sidebar is not shown. Installed from a `.vsix` file.
+
+## Versions
+- One version number (Semantic Versioning) for the app, the executables and the plugin: `__version__` in `md_editor.py`, `version` in `vscode/package.json`, and the top entry of `CHANGELOG.md`. A test checks they match, and that a release tag (`v0.5.0`) matches too.
+- The version shows at start-up, with `--version`, and at the bottom of Settings.
+- Versions before 1.0.0 are published as GitHub pre-releases.
+
+## Scope
+- Repos: all Git repos found directly inside one parent folder (the folder given at start). More repos can be added from inside the app by cloning from GitHub.
+- Only tracked `*.md` files.
+- Save = commit on the current branch, or on a new branch created from it, then push. No pull request.
+
+## Layout
+- **Left sidebar, top section "Repository and Git"** (one block): repo picker with an Add repo button, branch picker with a Fetch button, new branch field, commit message, Save and push, status.
+- **Left sidebar, below:** file filter and file list of the current repo and branch.
+- **Middle:** the editor on a page card. Top bar: file path, saved state, Formatted/Markdown switch, Ask Claude (whole file or selection).
+- **Right panel "Claude":** the conversation threads of the open file. Under 1100 px wide it moves below the editor.
+
+## Look
+- **Quiet (default skin):** warm neutral surfaces with soft contrast, in the spirit of Claude's own interface. Dark buttons for primary actions. Colour appears only in the Claude mark, the highlighted passages, and diffs.
+- **Type:** Schibsted Grotesk for the interface, Literata (a reading serif) for the document and headings, system monospace for paths and Markdown mode. Both fonts are bundled in `static/fonts/` (SIL Open Font License), never loaded from the web.
+- **Icons** are inline SVG, not text symbols. Keyboard focus is always visible, and the file list works with Tab and Enter. Reduced motion is respected.
+- Under 1100 px the Claude panel moves below the editor. Under 820 px the sidebar stacks above the editor.
+
+## Settings and skins
+- A **Settings** button (gear) in the top bar opens a small panel with three settings: the **skin**, the **AI backend** and **Use my Claude instructions**. Escape or a click outside closes it.
+- A skin changes colours and fonts only. Layout, behaviour and the document's markdown never change.
+- Skins: **Quiet** (default, as above), **Git block** (cobalt git section), and five bolder ones: **Contact sheet** (off-white, black, red; Instrument Serif and Sans), **Departure board** (signal yellow and black; Archivo), **Risograph** (paper, blue ink, pink; Big Shoulders Display and Work Sans), **Darkroom** (amber safelight, dark brown; Barlow Condensed and Barlow), **Distillation** (parchment, ink, rust; Familjen Grotesk and Newsreader).
+- **Use my Claude instructions** (on by default): Ask Claude also sends the user's own `CLAUDE.md` from `~/.claude` (or `CLAUDE_CONFIG_DIR`), so Claude follows their writing rules. Only that file is used: hooks, MCP servers, permissions and other settings stay off. The thread rules about the change block are stated to come first. If the file does not exist, nothing is sent.
+- Skin and instructions are kept in this browser (localStorage; in VS Code in the plugin's state) and apply at once. Nothing is written to the repo.
+
+## AI backend (Settings)
+- **Backend:** Automatic (Claude CLI, then the Anthropic key, then the OpenRouter key; the first that is set up answers), Claude CLI, Anthropic API, or OpenRouter. Settings shows only the chosen one, or all three for Automatic.
+- **Claude CLI:** shows whether the `claude` command is found.
+- **Anthropic API and OpenRouter:** an API key field and a model field. A key from Settings wins over the environment variable (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`). Default models: `claude-sonnet-5-5` (Anthropic, or `MDE_MODEL`) and `anthropic/claude-sonnet-5.5` (OpenRouter). An empty model field means the default.
+- **Test connection** sends one tiny request ("Reply with the single word OK.") to that backend and shows the answer and the time, or the error.
+- **Keys are write-only.** The page never gets a key back, only whether one is saved or comes from the environment. Remove key deletes it.
+- **Keys are stored encrypted, never in plain text.** Local app and executables use the system's own store: Windows data protection (DPAPI, tied to the Windows login; the ciphertext sits in the settings file), the macOS Keychain, or the Linux Secret Service keyring (`secret-tool`; GNOME Keyring or KWallet). Without a keyring, saving a key is refused with a clear message; the environment variable still works. VS Code: VS Code's secret storage, which the system encrypts.
+- Keys may contain only the characters API keys use (letters, digits and `. _ ~ + / = : -`), so no key can be read as a command.
+- **Other settings** (backend, models): a JSON file in the user's config folder (`%APPDATA%\modern-md-editor\config.json` on Windows, `~/.config/modern-md-editor/config.json` elsewhere, or `MDE_CONFIG_DIR`), readable by the user only. In VS Code: the plugin's state.
+- Every skin keeps text contrast at 4.5:1 or more and a visible focus ring. All fonts are bundled in `static/fonts/` (SIL Open Font License); a skin loads only its own fonts.
+
+## Repos and branches
+- **Repo picker** lists the discovered repos. Add repo takes `owner/name`, `https://github.com/owner/name` or `git@github.com:owner/name` and clones it into the parent folder with the user's git login. Other hosts are refused. An existing folder name is refused.
+- **Branch picker** shows local branches, then remote branches that are not checked out yet. Fetch updates the remote list. Choosing a branch checks it out (a remote-only branch gets a local tracking branch) and reloads the file list.
+- **Checkout is refused** if the repo has uncommitted changes to tracked files, or if the editor has unsaved changes the user does not discard.
+- **New branch field** on save creates a branch from the current HEAD first. A name that already exists is refused, so a save never overwrites another branch's version of a file.
+
+## Editor behaviour
+- **Selection toolbar** (Formatted mode): bold, italic, strike, code, link, H1, H2, bullet list, numbered list, quote, and Ask Claude.
+- **Slash menu:** typing `/` in an empty paragraph offers heading 1-3, bullet list, numbered list, task list, quote, code block, table, divider.
+- **Markdown mode:** the raw text, for exact control.
+- Files with HTML tags or comments open in Markdown mode (the formatted editor would damage them). Switching to Formatted asks first.
+- Unedited files are never rewritten. Line endings (LF or CRLF), BOM and YAML front matter are kept. Loading a file is not undoable.
+
+## Ask Claude (threads in the right panel)
+- **Start a thread:** select text and click Ask Claude (toolbar or top bar). With nothing selected the thread is about the whole file. The thread opens in the right panel with a quote of the passage, and the passage stays highlighted in the document.
+- **Discuss:** each thread is a conversation. Claude explains, asks back or offers options (A, B, C). It does not change the document while discussing. Quick buttons: Shorter, Clearer, Fix grammar (these ask Claude to change the passage right away).
+- **Claude applies on request:** when your message asks for a change ("use B", "apply that", "make it shorter"), Claude changes the passage itself. The thread shows the change as a word-level diff with an Undo button. Ctrl+Z also works. Nothing is written to disk until Save.
+- **Pinned passage:** a thread follows its passage while you edit elsewhere. If the passage itself changed while Claude was answering, the change is refused and the thread says so. If the passage was deleted, the thread says so and can only discuss.
+- **Several threads** can be open. Clicking a thread makes it active and scrolls to its passage. A thread closes with its close button.
+- **Threads live only while the file is open.** Switching file, branch, repo or editor mode closes them, after a warning. Nothing about them is saved.
+- Backend: as chosen in Settings (see AI backend). If none is set up the thread says so and points to Settings. Every turn sends the thread's messages, the passage and the whole document (limit 150,000 characters).
+- Claude runs in an empty temp folder with no access to the repo. Document text and messages are sent as data.
+- The CLI runs with `--setting-sources project,local`, so the user's personal hooks, MCP servers and permissions never load. With **Use my Claude instructions** on, the personal `CLAUDE.md` is added with `--append-system-prompt-file` (Anthropic and OpenRouter: as the system prompt, first 20,000 characters). Claude's change block may be followed by a closing line; the reply shows it. Two or more change blocks count as no change. A temp folder that cannot be deleted (Windows file lock) never discards a finished answer.
+
+## Rules
+- **Local only.** Binds to 127.0.0.1. Every API call needs the token printed at start. The page's Content-Security-Policy allows scripts, styles, fonts and requests from the app itself only. Host header must be localhost or 127.0.0.1.
+- **Path safety.** A request names a repo from the discovered list and a path from `git ls-files '*.md'`. Anything else is refused.
+- **No silent damage.** A repo file is only written on Save. Save commits only that file. The app writes nothing else except its own settings file.
+- **Keys stay encrypted and local.** API keys are stored only in the system's encrypted key store (see AI backend), never in plain text, are never sent to the page, and go only to the provider they belong to.
+- **Failed push.** The commit stays local, the UI says the push failed and shows git's message.
+- **Git never waits for typed input.** HTTPS prompts are off (a credential manager window still works). SSH runs in batch mode (`-o BatchMode=yes`, added to the user's own `core.sshCommand` if set), so a key with a passphrase that is not in ssh-agent fails at once with git's message instead of hanging.
+- **Start-up output is printed at once**, so the URL with the token shows in Git Bash even if the browser does not open.
+
+## API
+| Call | Purpose |
+| --- | --- |
+| GET `/api/repos` | Repos with current branch |
+| GET `/api/files?repo=` | Tracked markdown paths |
+| GET `/api/file?repo=&path=` | File content (LF-normalised) |
+| GET `/api/branches?repo=&fetch=1` | Current, local and remote-only branches (`fetch=1` runs `git fetch --prune origin` first) |
+| POST `/api/checkout` | Switch branch |
+| POST `/api/clone` | Clone a GitHub repo into the parent folder |
+| POST `/api/save` | Write, commit, push |
+| GET `/api/settings` | Backend, models, whether each key is set (never the key), the key store and any key store error |
+| POST `/api/settings` | Change backend, save or remove a key, change a model |
+| POST `/api/settings/test` | Send one tiny request to `cli`, `anthropic` or `openrouter`; returns `ok` with the answer and seconds, or the error |
+| POST `/api/ask` | One thread turn: `messages` (role `user` or `claude`), `selection`, `document`, `personal` (true to add the user's `CLAUDE.md`). Returns `text` and, when Claude changes the passage, `replacement` |
+
+## Out of scope
+Embedding real Claude Docs (a local page cannot open or create one), threads saved anywhere (they live only in the open tab), pull requests, pull or merge, merge conflicts, creating or deleting files, images, multi-user use, GitHub authentication (uses the local git login), a hosted version.
+
+## VS Code plugin
+- Custom editor for `*.md` with priority "option": VS Code's own text editor stays the default. Commands: **Open in Modern MD Editor** (editor title bar and Explorer menu) and **Reopen as Text**.
+- The webview loads only files from the plugin, under a Content-Security-Policy with a nonce. It has no network access; Ask Claude runs in the plugin, with the same prompt (`shared/prompt.js`) and backends as the local app.
+- Edits from the webview replace the document text in VS Code (keeping its line endings). Changes made elsewhere (text editor, git, undo there) reload the webview and close open threads, with a notice.
+- Ctrl+S in the webview hands the latest text over first, then saves through VS Code.
+
+## Known limits
+- The formatted editor rewrites markdown in its own style (table spacing, task list spacing) once a file is edited. A notice shows about how many lines. Use Markdown mode to avoid it.
+- The VS Code plugin and the macOS and Windows executables were tested by automated runs only (GitHub Actions and a stand-in for VS Code), not by a person on those systems.
+- Executables are not code-signed. Windows SmartScreen warns on first start; macOS needs the quarantine flag removed (see README).
+- The app never pulls. If the remote branch is ahead, the push fails and the message shows it. Pull in git, then reload.
+
+## Done when
+1. Add a repo by name, pick repo and branch in the top sidebar section, see its files below.
+2. Switch to an existing local branch and to a remote-only branch.
+3. Select text, format it from the toolbar, insert a block with `/`.
+4. Discuss a passage in a thread without the text changing, then ask Claude to apply an option and see the passage change with a diff and Undo.
+5. Save with a message on a new branch, see the commit locally and on the remote.
+6. Pick a skin in Settings; it applies at once and is still set after a reload.
+7. In Settings, test the Claude CLI, save an OpenRouter key and test it; the key is never shown again.
+8. Open a `.md` file with the VS Code plugin, edit it, save with Ctrl+S, and see VS Code's git view show the change.
+9. The executable for each system starts and serves the app.
+10. A path outside the repo, a bad token, a non-GitHub clone URL, or a checkout with uncommitted changes is refused.

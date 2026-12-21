@@ -1,0 +1,825 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const token = new URLSearchParams(location.search).get('t') || '';
+  const FM_RE = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+  const HTML_RE = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>\n]*)?\/?>|<!--/;
+  const SLASH_ITEMS = [
+    { id: 'h1', label: 'Heading 1' }, { id: 'h2', label: 'Heading 2' }, { id: 'h3', label: 'Heading 3' },
+    { id: 'bullet', label: 'Bullet list' }, { id: 'ordered', label: 'Numbered list' }, { id: 'task', label: 'Task list' },
+    { id: 'quote', label: 'Quote' }, { id: 'codeblock', label: 'Code block' }, { id: 'table', label: 'Table' }, { id: 'hr', label: 'Divider' },
+  ];
+
+  const S = { repo: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };
+  const slash = { info: null, items: [], idx: 0, shownKey: '', dismissed: '' };
+  let ed = null;
+  let dirtyTimer = null;
+  let nextThread = 1;
+
+  // ---- settings (kept in this browser only)
+  const SKINS = [
+    ['quiet', 'Quiet'], ['git', 'Git block'], ['contact', 'Contact sheet'], ['departure', 'Departure board'],
+    ['riso', 'Risograph'], ['darkroom', 'Darkroom'], ['distill', 'Distillation'],
+  ];
+  // A host replaces the local server: the hosted preview and the VS Code plugin set window.MDE_HOST.
+  const HOST = window.MDE_HOST || null;
+  const EMBEDDED = !!(HOST && HOST.embedded); // inside VS Code: one file, VS Code saves and commits
+  if (EMBEDDED) document.documentElement.classList.add('embedded');
+  const pref = {
+    get(k, d) {
+      if (HOST && HOST.prefs) return k in HOST.prefs ? HOST.prefs[k] : d;
+      try { const v = localStorage.getItem('mde.' + k); return v === null ? d : v; } catch (e) { return d; }
+    },
+    set(k, v) {
+      if (HOST && HOST.prefs) { HOST.prefs[k] = v; if (HOST.setPref) HOST.setPref(k, v); return; }
+      try { localStorage.setItem('mde.' + k, v); } catch (e) { /* private mode: keep for this visit */ }
+    },
+  };
+  const settings = { skin: 'quiet', personal: true };
+  function applySkin(id) {
+    if (!SKINS.some(([k]) => k === id)) id = 'quiet';
+    settings.skin = id;
+    if (id === 'quiet') delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = id;
+  }
+  applySkin(pref.get('skin', 'quiet')); // before first paint of the rest of the page
+  settings.personal = pref.get('personal', 'on') !== 'off';
+
+  async function api(url, body) {
+    if (HOST) return HOST.api(url, body);
+    const opts = { headers: { 'X-Token': token } };
+    if (body) { opts.method = 'POST'; opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
+    const r = await fetch(url, opts);
+    let j = {};
+    try { j = await r.json(); } catch (e) { /* keep empty */ }
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  }
+
+  // ---- helpers
+  function splitFrontMatter(text) {
+    const m = text.match(FM_RE);
+    return m ? [m[0], text.slice(m[0].length)] : ['', text];
+  }
+  function hasRiskyHtml(text) {
+    const noCode = text.replace(/^(```|~~~)[\s\S]*?^\1/gm, '').replace(/`[^`\n]*`/g, '');
+    return HTML_RE.test(noCode);
+  }
+  function reformatCount(a, b) {
+    const norm = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean);
+    const cnt = (arr) => arr.reduce((m, l) => (m.set(l, (m.get(l) || 0) + 1), m), new Map());
+    const ca = cnt(norm(a)), cb = cnt(norm(b));
+    let diff = 0;
+    for (const [l, n] of ca) diff += Math.max(0, n - (cb.get(l) || 0));
+    return diff;
+  }
+  // Word-level diff for the suggestion card: [{t:'eq'|'del'|'ins', s}]
+  function wordDiff(a, b) {
+    const ta = a.split(/(\s+)/).filter((x) => x !== ''), tb = b.split(/(\s+)/).filter((x) => x !== '');
+    const n = ta.length, m = tb.length;
+    if (n * m > 4e6) return [{ t: 'del', s: a }, { t: 'ins', s: b }];
+    const w = m + 1, dp = new Uint32Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i * w + j] = ta[i] === tb[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+      }
+    }
+    const out = [];
+    const push = (t, s) => { const l = out[out.length - 1]; if (l && l.t === t) l.s += s; else out.push({ t, s }); };
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (ta[i] === tb[j]) { push('eq', ta[i]); i++; j++; }
+      else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) push('del', ta[i++]);
+      else push('ins', tb[j++]);
+    }
+    while (i < n) push('del', ta[i++]);
+    while (j < m) push('ins', tb[j++]);
+    return out;
+  }
+  function fullText() {
+    return S.mode === 'md' ? $('source').value : S.frontMatter + ed.getMarkdown();
+  }
+  function setStatus(msg, kind) {
+    if (EMBEDDED) { if (msg && kind === 'bad') showNotice(msg); return; } // no sidebar inside VS Code
+    const el = $('status');
+    el.textContent = msg || '';
+    el.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  function showNotice(msg) {
+    const el = $('notice');
+    el.hidden = !msg;
+    el.textContent = msg || '';
+  }
+  function renderState() {
+    const el = $('state');
+    if (!S.path) { el.textContent = ''; el.className = 'state'; }
+    else { el.textContent = S.dirty ? 'Unsaved changes' : 'Saved'; el.className = 'state' + (S.dirty ? ' dirty' : ''); }
+    $('save').disabled = !S.path || !S.dirty || S.busy;
+    $('ask-btn').disabled = !S.path;
+  }
+  function checkDirty() {
+    if (!S.path) return;
+    if (EMBEDDED) { // VS Code owns the file: hand every change over, VS Code shows it as unsaved
+      const t = fullText();
+      if (t !== S.baseline) { S.baseline = t; HOST.changed(t); }
+      S.dirty = false;
+    } else {
+      S.dirty = fullText() !== S.baseline;
+    }
+    renderState();
+  }
+  function scheduleDirty() {
+    clearTimeout(dirtyTimer);
+    dirtyTimer = setTimeout(checkDirty, 150);
+  }
+  function renderBranch(branch) {
+    S.branch = branch || '';
+    const sel = $('branch');
+    if (![...sel.options].some((o) => o.value === S.branch)) {
+      const o = document.createElement('option');
+      o.value = S.branch; o.textContent = S.branch || '(detached HEAD)';
+      sel.insertBefore(o, sel.firstChild);
+    }
+    sel.value = S.branch;
+    const risky = !branch || branch === 'main' || branch === 'master';
+    sel.className = risky ? 'warn' : '';
+    $('newbranch').placeholder = risky
+      ? (branch ? 'New branch (advised on ' + branch + ')' : 'New branch (needed to save)')
+      : 'New branch (optional)';
+  }
+  async function loadBranches(fetchFirst) {
+    if (!S.repo) return;
+    try {
+      const j = await api('/api/branches?repo=' + encodeURIComponent(S.repo) + (fetchFirst ? '&fetch=1' : ''));
+      const sel = $('branch');
+      sel.textContent = '';
+      const add = (parent, name, label) => {
+        const o = document.createElement('option');
+        o.value = name; o.textContent = label || name;
+        parent.appendChild(o);
+      };
+      const g1 = document.createElement('optgroup'); g1.label = 'Local branches';
+      j.local.forEach((n) => add(g1, n));
+      sel.appendChild(g1);
+      if (j.remote_only.length) {
+        const g2 = document.createElement('optgroup'); g2.label = 'On GitHub, not checked out';
+        j.remote_only.forEach((n) => add(g2, n, n + ' (GitHub)'));
+        sel.appendChild(g2);
+      }
+      renderBranch(j.current);
+      if (j.fetch_error) setStatus('Fetch failed: ' + j.fetch_error, 'bad');
+      else if (fetchFirst) setStatus('Branch list updated from GitHub.', 'ok');
+    } catch (e) {
+      setStatus(e.message, 'bad');
+    }
+  }
+  async function switchBranch(name) {
+    if (name === S.branch) return;
+    if (!confirmDiscard()) { renderBranch(S.branch); return; }
+    try {
+      const r = await api('/api/checkout', { repo: S.repo, branch: name });
+      closeFile();
+      const f = await api('/api/files?repo=' + encodeURIComponent(S.repo));
+      S.files = f.files;
+      renderFiles();
+      await loadBranches(false);
+      setStatus('Switched to ' + r.branch + '.', 'ok');
+    } catch (e) {
+      renderBranch(S.branch);
+      setStatus(e.message, 'bad');
+    }
+  }
+  async function cloneRepo() {
+    const url = $('clone-url').value.trim();
+    if (!url) return;
+    $('clone-go').disabled = true; setStatus('Cloning…');
+    try {
+      if (!confirmDiscard()) return;
+      const r = await api('/api/clone', { url });
+      $('clone-url').value = ''; $('add-row').hidden = true;
+      await loadRepos(r.name);
+      setStatus('Cloned ' + r.name + '.', 'ok');
+    } catch (e) {
+      setStatus(e.message, 'bad');
+    } finally {
+      $('clone-go').disabled = false;
+    }
+  }
+  function confirmDiscard() {
+    const n = S.threads.length;
+    if (!S.dirty && !n) return true;
+    const parts = [];
+    if (S.dirty) parts.push('You have unsaved changes. They will be lost.');
+    if (n) parts.push(n + ' Claude thread' + (n > 1 ? 's' : '') + ' will close.');
+    return confirm(parts.join(' ') + ' Continue?');
+  }
+  function confirmThreads(what) {
+    const n = S.threads.length;
+    if (!n) return true;
+    if (!confirm(what + ' closes ' + n + ' Claude thread' + (n > 1 ? 's' : '') + '. Continue?')) return false;
+    clearThreads();
+    return true;
+  }
+
+  // ---- modes
+  function showMode(mode) {
+    S.mode = mode;
+    $('mode-fmt').classList.toggle('on', mode === 'fmt');
+    $('mode-md').classList.toggle('on', mode === 'md');
+    $('page').hidden = !(S.path && mode === 'fmt');
+    $('source').hidden = !(S.path && mode === 'md');
+    $('empty').hidden = !!S.path;
+    hideBubble();
+    hideSlash();
+  }
+  function toMarkdownMode() {
+    if (S.mode === 'md') return;
+    if (!confirmThreads('Switching to Markdown mode')) return;
+    $('source').value = fullText();
+    showMode('md');
+  }
+  function toFormattedMode() {
+    if (S.mode === 'fmt') return;
+    const text = $('source').value;
+    if (hasRiskyHtml(text) && !confirm('This file has HTML or comments. The formatted editor can damage them when you save. Switch anyway?')) return;
+    if (!confirmThreads('Switching to Formatted mode')) return;
+    const wasDirty = S.dirty;
+    const [fm, body] = splitFrontMatter(text);
+    S.frontMatter = fm;
+    ed.setMarkdown(body);
+    showMode('fmt');
+    if (!wasDirty) S.baseline = fullText();
+    checkDirty();
+  }
+
+  // ---- repos and files
+  async function loadRepos(select) {
+    const repos = await api('/api/repos');
+    const sel = $('repo');
+    sel.textContent = '';
+    for (const r of repos) {
+      const o = document.createElement('option');
+      o.value = r.name; o.textContent = r.name;
+      sel.appendChild(o);
+    }
+    if (repos.length) await selectRepo(select && repos.some((r) => r.name === select) ? select : repos[0].name);
+  }
+  async function selectRepo(name) {
+    S.repo = name;
+    $('repo').value = name;
+    closeFile();
+    const j = await api('/api/files?repo=' + encodeURIComponent(name));
+    S.files = j.files;
+    renderFiles();
+    await loadBranches(false);
+  }
+  function renderFiles() {
+    const q = $('filter').value.trim().toLowerCase();
+    const ul = $('files');
+    ul.textContent = '';
+    for (const f of S.files) {
+      if (q && !f.toLowerCase().includes(q)) continue;
+      const li = document.createElement('li');
+      const i = f.lastIndexOf('/');
+      if (i >= 0) {
+        const d = document.createElement('span');
+        d.className = 'dir'; d.textContent = f.slice(0, i + 1);
+        li.appendChild(d);
+      }
+      li.appendChild(document.createTextNode(f.slice(i + 1)));
+      if (f === S.path) li.className = 'on';
+      li.title = f;
+      li.onclick = () => openFile(f);
+      li.tabIndex = 0;
+      li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFile(f); } };
+      ul.appendChild(li);
+    }
+  }
+  function closeFile() {
+    clearThreads();
+    S.path = ''; S.dirty = false; S.baseline = '';
+    $('path').textContent = 'No file open';
+    showNotice(''); setStatus('');
+    showMode('fmt');
+    renderState();
+  }
+  async function openFile(path) {
+    if (path === S.path) return;
+    if (!confirmDiscard()) return;
+    clearThreads();
+    setStatus('Loading…');
+    try {
+      const j = await api('/api/file?repo=' + encodeURIComponent(S.repo) + '&path=' + encodeURIComponent(path));
+      S.path = path;
+      $('path').textContent = path;
+      renderBranch(j.branch);
+      showContent(j.content);
+      setStatus('');
+      $('canvas').scrollTop = 0;
+      renderFiles();
+      renderState();
+    } catch (e) {
+      setStatus(e.message, 'bad');
+    }
+  }
+  function showContent(content) {
+    const j = { content };
+    {
+      if (hasRiskyHtml(j.content)) {
+        $('source').value = j.content;
+        showMode('md');
+        S.baseline = j.content;
+        showNotice('This file contains HTML or comments the formatted editor would damage, so it opened in Markdown mode.');
+      } else {
+        const [fm, body] = splitFrontMatter(j.content);
+        S.frontMatter = fm;
+        ed.setMarkdown(body);
+        showMode('fmt');
+        S.baseline = fullText();
+        const n = reformatCount(j.content, S.baseline);
+        showNotice(n ? 'The formatted editor will restyle about ' + n + ' line(s) of this file when you save. Use Markdown mode to keep exact control.' : '');
+      }
+      S.dirty = false;
+    }
+  }
+  // The file changed outside this editor (VS Code text editor, git, undo there): show the new text.
+  function reloadFromHost(content) {
+    if (!S.path || content === fullText()) return;
+    clearTimeout(dirtyTimer);
+    const hadThreads = S.threads.length > 0;
+    clearThreads();
+    showContent(content);
+    renderState();
+    if (hadThreads) showNotice('The file changed outside this editor, so the Claude threads were closed.');
+  }
+
+  // ---- save
+  async function save() {
+    clearTimeout(dirtyTimer);
+    checkDirty();
+    if (!S.path || !S.dirty || S.busy) return;
+    S.busy = true; renderState(); setStatus('Saving…');
+    const content = fullText();
+    try {
+      const r = await api('/api/save', {
+        repo: S.repo, path: S.path, content,
+        message: $('message').value, new_branch: $('newbranch').value,
+      });
+      if (!r.committed) {
+        setStatus(r.message, '');
+      } else if (r.pushed) {
+        setStatus('Committed ' + r.sha + ' and pushed to ' + r.branch + '.', 'ok');
+      } else {
+        setStatus('Committed ' + r.sha + ' on ' + r.branch + ', but the push failed: ' + r.push_error, 'bad');
+      }
+      S.baseline = content;
+      $('message').value = ''; $('newbranch').value = '';
+      renderBranch(r.branch);
+      await loadBranches(false);
+      checkDirty();
+    } catch (e) {
+      setStatus(e.message, 'bad');
+    } finally {
+      S.busy = false; renderState();
+    }
+  }
+
+  // ---- floating selection toolbar
+  function hideBubble() { $('bubble').hidden = true; }
+  function insideFloating(node) {
+    return !!(node && node.closest && (node.closest('#bubble') || node.closest('#slash')));
+  }
+  function updateBubble() {
+    const b = $('bubble');
+    if (S.mode !== 'fmt' || !S.path) { hideBubble(); return; }
+    const sel = ed.getSelection();
+    if (!sel) { if (!insideFloating(document.activeElement)) hideBubble(); return; }
+    b.hidden = false;
+    const act = ed.active();
+    b.querySelectorAll('[data-cmd]').forEach((btn) => btn.classList.toggle('on', !!act[{ bullet: 'bulletList', ordered: 'orderedList', quote: 'blockquote' }[btn.dataset.cmd] || btn.dataset.cmd]));
+    $('b-link').classList.toggle('on', !!act.link);
+    const w = b.offsetWidth, h = b.offsetHeight;
+    let top = sel.rect.top - h - 8;
+    if (top < 8) top = sel.rect.bottom + 8;
+    const left = Math.max(8, Math.min((sel.rect.left + sel.rect.right) / 2 - w / 2, innerWidth - w - 8));
+    b.style.top = top + 'px'; b.style.left = left + 'px';
+  }
+  function showLinkRow(on) {
+    $('bubble-main').hidden = on;
+    $('bubble-link').hidden = !on;
+    if (on) { $('link-url').value = ed.linkHref(); $('link-url').focus(); }
+  }
+
+  // ---- slash menu
+  function hideSlash() { $('slash').hidden = true; slash.info = null; slash.shownKey = ''; }
+  function renderSlash() {
+    const el = $('slash');
+    el.textContent = '';
+    slash.items.forEach((it, i) => {
+      const d = document.createElement('div');
+      d.textContent = it.label;
+      d.setAttribute('role', 'option');
+      if (i === slash.idx) d.className = 'on';
+      d.onmousedown = (e) => { e.preventDefault(); runSlash(it); };
+      el.appendChild(d);
+    });
+  }
+  function onSlash(info) {
+    if (!info || S.mode !== 'fmt') { hideSlash(); slash.dismissed = ''; return; }
+    const key = info.from + ':' + info.query;
+    if (slash.dismissed === key) { $('slash').hidden = true; return; }
+    const q = info.query.trim().toLowerCase();
+    const items = SLASH_ITEMS.filter((it) => !q || it.label.toLowerCase().includes(q));
+    if (!items.length) { hideSlash(); return; }
+    slash.info = info;
+    if (key !== slash.shownKey) { slash.items = items; slash.idx = 0; slash.shownKey = key; renderSlash(); }
+    const el = $('slash');
+    el.hidden = false;
+    const top = info.rect.bottom + 6;
+    el.style.top = Math.min(top, innerHeight - el.offsetHeight - 8) + 'px';
+    el.style.left = Math.max(8, Math.min(info.rect.left, innerWidth - el.offsetWidth - 8)) + 'px';
+  }
+  function runSlash(item) {
+    const info = slash.info;
+    hideSlash();
+    if (info) ed.slashRun(info, item.id);
+  }
+  function onSlashKey(e) {
+    if ($('slash').hidden || !slash.items.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      slash.idx = (slash.idx + (e.key === 'ArrowDown' ? 1 : slash.items.length - 1)) % slash.items.length;
+      renderSlash();
+      return true;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') { runSlash(slash.items[slash.idx]); return true; }
+    if (e.key === 'Escape') {
+      slash.dismissed = slash.info.from + ':' + slash.info.query;
+      $('slash').hidden = true;
+      return true;
+    }
+    return false;
+  }
+
+  // ---- Claude threads (right panel). Live only while the file is open.
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  // Claude's replies: plain text with **bold** and `code` shown, everything else literal (no HTML).
+  function richText(text) {
+    const box = el('div', 'msg-text');
+    for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/)) {
+      if (!part) continue;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) box.appendChild(el('strong', '', part.slice(2, -2)));
+      else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) box.appendChild(el('code', '', part.slice(1, -1)));
+      else box.appendChild(document.createTextNode(part));
+    }
+    return box;
+  }
+  function diffNode(before, after) {
+    const box = el('div', 'diff');
+    for (const p of wordDiff(before, after)) box.appendChild(el(p.t === 'ins' ? 'ins' : p.t === 'del' ? 'del' : 'span', '', p.s));
+    return box;
+  }
+  function thread(id) { return S.threads.find((t) => t.id === id); }
+  // The passage as markdown right now, or null if it was deleted.
+  function passageNow(t) {
+    if (t.whole) return fullText();
+    if (t.mode === 'fmt') { const a = ed.getAnchor(t.id); return a ? a.markdown : null; }
+    const v = $('source').value;
+    return t.end > t.start ? v.slice(t.start, t.end) : null;
+  }
+  function putPassage(t, text) {
+    if (t.whole) {
+      if (t.mode === 'fmt') { const [fm, body] = splitFrontMatter(text); S.frontMatter = fm || S.frontMatter; ed.setMarkdown(body); }
+      else $('source').value = text;
+    } else if (t.mode === 'fmt') {
+      if (!ed.replaceAnchor(t.id, text, passageNow(t))) return false;
+    } else {
+      const ta = $('source');
+      ta.value = ta.value.slice(0, t.start) + text + ta.value.slice(t.end);
+      t.end = t.start + text.length;
+      ta.dataset.prev = ta.value;
+    }
+    checkDirty();
+    return true;
+  }
+  // Markdown mode: keep each thread's offsets in step with typing (common prefix/suffix of old and new text).
+  function shiftMdAnchors() {
+    const ta = $('source'), now = ta.value, prev = ta.dataset.prev === undefined ? now : ta.dataset.prev;
+    ta.dataset.prev = now;
+    if (prev === now) return;
+    let p = 0;
+    while (p < prev.length && p < now.length && prev[p] === now[p]) p++;
+    let e = 0;
+    while (e < prev.length - p && e < now.length - p && prev[prev.length - 1 - e] === now[now.length - 1 - e]) e++;
+    const oldEnd = prev.length - e, delta = now.length - prev.length;
+    for (const t of S.threads) {
+      if (t.mode !== 'md' || t.whole) continue;
+      if (oldEnd <= t.start) { t.start += delta; t.end += delta; }
+      else if (p < t.end) { t.end = Math.max(t.start, t.end + delta); if (p < t.start) t.start = p; }
+    }
+  }
+  function startThread() {
+    if (!S.path) return;
+    const t = { id: 't' + nextThread++, mode: S.mode, whole: true, quote: 'Whole file', messages: [], draft: '', busy: false, error: '' };
+    if (S.mode === 'fmt') {
+      const sel = ed.getSelection();
+      if (sel) { t.whole = false; t.quote = sel.text; ed.addAnchor(t.id, sel.from, sel.to); }
+    } else {
+      const ta = $('source');
+      if (ta.selectionEnd > ta.selectionStart) {
+        t.whole = false; t.start = ta.selectionStart; t.end = ta.selectionEnd; t.quote = ta.value.slice(t.start, t.end);
+        ta.dataset.prev = ta.value;
+      }
+    }
+    hideBubble();
+    S.threads.unshift(t);
+    activate(t.id, false);
+    const box = document.querySelector('#threads .thread.on textarea');
+    if (box) box.focus();
+  }
+  function activate(id, scroll) {
+    S.active = id;
+    if (S.mode === 'fmt') ed.setActiveAnchor(id);
+    const t = thread(id);
+    if (scroll && t && !t.whole) {
+      if (t.mode === 'fmt') ed.scrollToAnchor(id);
+      else if (passageNow(t) !== null) { const ta = $('source'); ta.focus(); ta.setSelectionRange(t.start, t.end); }
+    }
+    renderThreads();
+  }
+  function closeThread(id) {
+    const t = thread(id);
+    if (t && t.mode === 'fmt' && !t.whole && ed) ed.removeAnchor(id);
+    S.threads = S.threads.filter((x) => x.id !== id);
+    if (S.active === id) S.active = S.threads.length ? S.threads[0].id : null;
+    if (S.mode === 'fmt' && ed) ed.setActiveAnchor(S.active);
+    renderThreads();
+  }
+  function clearThreads() {
+    if (ed) ed.clearAnchors();
+    S.threads = []; S.active = null;
+    delete $('source').dataset.prev;
+    renderThreads();
+  }
+  async function send(t, text) {
+    text = (text || '').trim();
+    if (!text || t.busy) return;
+    const before = passageNow(t);
+    t.messages.push({ role: 'user', text });
+    t.draft = ''; t.error = ''; t.busy = true;
+    renderThreads();
+    try {
+      const r = await api('/api/ask', {
+        repo: S.repo, path: S.path, document: fullText(),
+        selection: t.whole ? '' : (before === null ? t.quote : before),
+        messages: t.messages.map((m) => ({ role: m.role, text: m.text })),
+        personal: settings.personal,
+      });
+      if (!thread(t.id)) return; // closed meanwhile
+      const msg = { role: 'claude', text: r.text };
+      t.messages.push(msg);
+      if (r.replacement) {
+        if (before === null) {
+          msg.orphan = r.replacement;
+          t.error = 'The passage was deleted, so Claude could not change it. Its suggestion is shown above.';
+        } else if (passageNow(t) !== before || !putPassage(t, r.replacement)) {
+          msg.orphan = r.replacement;
+          t.error = 'The passage changed while Claude was answering, so nothing was changed. Ask again to apply it.';
+        } else {
+          msg.change = { before, after: r.replacement };
+          setStatus('Claude changed the document. Save when you are ready.');
+        }
+      }
+    } catch (e) {
+      t.error = e.message;
+    } finally {
+      t.busy = false;
+      renderThreads();
+    }
+  }
+  function undoChange(t, msg) {
+    if (passageNow(t) !== msg.change.after) { t.error = 'The passage changed after Claude edited it, so Undo is not possible. Use Ctrl+Z in the editor.'; renderThreads(); return; }
+    putPassage(t, msg.change.before);
+    msg.change.undone = true;
+    t.messages.push({ role: 'user', text: '(I undid your change.)' });
+    renderThreads();
+  }
+  const QUICK = [
+    ['Shorter', 'Make it shorter without losing the meaning, and apply it.'],
+    ['Clearer', 'Rewrite it to be clearer and simpler, and apply it.'],
+    ['Fix grammar', 'Fix spelling and grammar only, and apply it.'],
+  ];
+  function renderThreads() {
+    const list = $('threads');
+    const keep = document.activeElement && document.activeElement.closest && document.activeElement.closest('#threads textarea');
+    list.textContent = '';
+    $('claude-empty').hidden = S.threads.length > 0;
+    $('thread-count').textContent = S.threads.length ? S.threads.length + (S.threads.length > 1 ? ' threads' : ' thread') : '';
+    for (const t of S.threads) {
+      const on = t.id === S.active;
+      const card = el('article', 'thread' + (on ? ' on' : ''));
+      card.dataset.id = t.id;
+      const head = el('div', 't-head');
+      const lost = !t.whole && passageNow(t) === null;
+      const q = el('button', 't-quote' + (t.whole ? ' whole' : '') + (lost ? ' lost' : ''), lost ? 'Passage deleted: ' + t.quote : t.quote);
+      q.type = 'button'; q.title = 'Show this passage';
+      q.onclick = () => activate(t.id, true);
+      const x = el('button', 't-close'); x.type = 'button'; x.title = 'Close thread'; x.setAttribute('aria-label', 'Close thread');
+      x.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      x.onclick = () => closeThread(t.id);
+      head.append(q, x);
+      card.appendChild(head);
+      const msgs = on ? t.messages : t.messages.slice(-1);
+      if (msgs.length) {
+        const box = el('div', 't-msgs');
+        for (const m of msgs) {
+          const row = el('div', 'msg from-' + m.role);
+          if (m.role === 'claude') row.appendChild(richText(m.text)); else row.appendChild(el('div', 'msg-text', m.text));
+          if (on && m.change) {
+            const c = el('div', 'change' + (m.change.undone ? ' undone' : ''));
+            c.appendChild(el('div', 'change-head', m.change.undone ? 'Change undone' : 'Changed in the document'));
+            c.appendChild(diffNode(m.change.before, m.change.after));
+            if (!m.change.undone) { const u = el('button', 'undo', 'Undo'); u.type = 'button'; u.onclick = () => undoChange(t, m); c.appendChild(u); }
+            row.appendChild(c);
+          }
+          if (on && m.orphan) { const c = el('div', 'change orphan'); c.appendChild(el('div', 'change-head', 'Not applied')); c.appendChild(el('div', 'diff', m.orphan)); row.appendChild(c); }
+          box.appendChild(row);
+        }
+        card.appendChild(box);
+      }
+      if (t.busy) card.appendChild(el('div', 'msg from-claude thinking', 'Claude is thinking…'));
+      if (on && t.error) card.appendChild(el('p', 'error', t.error));
+      if (on) {
+        if (!t.messages.length) {
+          const chips = el('div', 'chips');
+          for (const [label, ins] of QUICK) { const b = el('button', '', label); b.type = 'button'; b.disabled = t.busy; b.onclick = () => send(t, ins); chips.appendChild(b); }
+          card.appendChild(chips);
+        }
+        const form = el('div', 'composer');
+        const ta = el('textarea'); ta.rows = 2; ta.value = t.draft; ta.setAttribute('aria-label', 'Message to Claude');
+        ta.placeholder = t.messages.length ? 'Reply, or tell Claude which option to use' : 'Ask about this passage or say what to change';
+        ta.oninput = () => { t.draft = ta.value; };
+        ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(t, ta.value); } };
+        const go = el('button', 'accent send', 'Send'); go.type = 'button'; go.disabled = t.busy; go.onclick = () => send(t, ta.value);
+        form.append(ta, go);
+        card.appendChild(form);
+      } else {
+        card.onclick = (e) => { if (!e.target.closest('button')) activate(t.id, true); };
+      }
+      list.appendChild(card);
+    }
+    if (keep) { const ta = list.querySelector('.thread.on textarea'); if (ta) { ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; } }
+    const onCard = list.querySelector('.thread.on .t-msgs');
+    if (onCard) onCard.scrollTop = onCard.scrollHeight;
+  }
+
+  // ---- AI backend settings (Claude CLI, Anthropic API, OpenRouter)
+  const BACKEND_NAMES = { auto: 'Automatic', cli: 'Claude CLI', anthropic: 'Anthropic API', openrouter: 'OpenRouter' };
+  let aiView = null;
+  async function loadAi() {
+    const box = $('ai');
+    try { aiView = await api('/api/settings'); } catch (e) { box.textContent = ''; box.append(el('p', 'error', e.message)); return; }
+    renderAi();
+  }
+  function aiResult(row, ok, text) {
+    const r = row.querySelector('.ai-result');
+    r.className = 'ai-result ' + (ok ? 'ok' : 'bad');
+    r.textContent = text;
+  }
+  function aiButton(label, fn) {
+    const b = el('button', '', label); b.type = 'button';
+    b.onclick = async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } };
+    return b;
+  }
+  async function testBackend(name, row) {
+    aiResult(row, true, 'Testing…');
+    try {
+      const r = await api('/api/settings/test', { backend: name });
+      aiResult(row, r.ok, r.ok ? 'Works. Answer in ' + r.seconds + ' s: "' + r.reply + '"' : r.error);
+    } catch (e) { aiResult(row, false, e.message); }
+  }
+  async function saveAi(body, row) {
+    try { aiView = await api('/api/settings', body); renderAi(); return true; } catch (e) { if (row) aiResult(row, false, e.message); return false; }
+  }
+  function renderAi() {
+    const box = $('ai');
+    box.textContent = '';
+    if (aiView.preview) {
+      box.append(el('p', 'hint', 'In this preview Claude runs inside the page. Backend settings work in the local app and in VS Code.'));
+      return;
+    }
+    const sel = el('select'); sel.id = 'backend'; sel.setAttribute('aria-label', 'AI backend');
+    for (const [k, v] of Object.entries(BACKEND_NAMES)) { const o = el('option', '', k === 'auto' ? v + ': CLI, then API keys' : v); o.value = k; sel.append(o); }
+    sel.value = aiView.backend;
+    sel.onchange = () => saveAi({ backend: sel.value });
+    box.append(sel);
+    const show = aiView.backend === 'auto' ? ['cli', 'anthropic', 'openrouter'] : [aiView.backend];
+    for (const name of show) {
+      const row = el('div', 'prov'); row.dataset.p = name;
+      row.append(el('strong', '', BACKEND_NAMES[name]));
+      if (name === 'cli') {
+        row.append(el('p', 'hint', aiView.cli.found ? 'Found the claude command on this computer.' : 'The claude command was not found. Install Claude Code and log in once.'));
+      } else {
+        const v = aiView[name];
+        row.append(el('p', 'hint', v.key === 'settings' ? 'API key saved.' : v.key === 'environment' ? 'Using the key from ' + v.env + '.' : 'No API key yet.'));
+        const key = el('input'); key.type = 'password'; key.autocomplete = 'off'; key.spellcheck = false;
+        key.placeholder = v.key ? 'Paste a new key to replace it' : 'Paste your API key'; key.setAttribute('aria-label', BACKEND_NAMES[name] + ' API key');
+        const model = el('input'); model.type = 'text'; model.value = v.model; model.spellcheck = false;
+        model.placeholder = v.default_model; model.setAttribute('aria-label', BACKEND_NAMES[name] + ' model');
+        const lk = el('label', 'lbl', 'API key'), lm = el('label', 'lbl', 'Model');
+        key.id = 'key-' + name; model.id = 'model-' + name; lk.htmlFor = key.id; lm.htmlFor = model.id;
+        row.append(lk, key, lm, model);
+        const acts = el('div', 'inline');
+        acts.append(aiButton('Save', async () => {
+          if (await saveAi({ [name]: { key: key.value, model: model.value } }, row)) aiResult($('ai').querySelector('[data-p="' + name + '"]'), true, 'Saved.');
+        }));
+        if (v.key === 'settings') acts.append(aiButton('Remove key', () => saveAi({ [name]: { clear_key: true } }, row)));
+        row.append(acts);
+      }
+      const t = aiButton('Test connection', () => testBackend(name, row));
+      t.classList.add('test');
+      row.append(t, el('p', 'ai-result'));
+      box.append(row);
+    }
+    if (aiView.key_store_error) box.append(el('p', 'error', aiView.key_store_error));
+    if (aiView.key_store) box.append(el('p', 'hint', 'Keys are stored encrypted in ' + aiView.key_store + ', never in plain text, and are never shown again.'));
+    if (aiView.version) $('version').textContent = 'Modern MD Editor ' + aiView.version;
+  }
+
+  function buildSettings() {
+    const box = $('skins');
+    SKINS.forEach(([id, name]) => {
+      const lab = el('label', 'skin-opt');
+      const r = el('input'); r.type = 'radio'; r.name = 'skin'; r.value = id; r.checked = settings.skin === id;
+      r.onchange = () => { applySkin(id); pref.set('skin', id); };
+      const sw = el('span', 'sw'); sw.dataset.s = id; sw.setAttribute('aria-hidden', 'true');
+      sw.append(el('i'), el('i'), el('i'));
+      lab.append(r, sw, el('span', 'name', name));
+      box.append(lab);
+    });
+    $('personal').checked = settings.personal;
+    $('personal').onchange = (e) => { settings.personal = e.target.checked; pref.set('personal', e.target.checked ? 'on' : 'off'); };
+    const btn = $('settings-btn'), panel = $('settings');
+    const show = (on) => {
+      panel.hidden = !on; btn.setAttribute('aria-expanded', String(on));
+      if (on) (panel.querySelector('input[name=skin]:checked') || panel.querySelector('input')).focus();
+    };
+    btn.onclick = () => { if (panel.hidden) loadAi(); show(panel.hidden); };
+    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { show(false); btn.focus(); } });
+    document.addEventListener('mousedown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) show(false); });
+  }
+
+  // ---- wire up
+  function init() {
+    buildSettings();
+    ed = MdEditor.create($('editor'), {
+      onChange: () => { scheduleDirty(); updateBubble(); },
+      onSelection: updateBubble,
+      onBlur: () => setTimeout(() => { if (!insideFloating(document.activeElement)) hideBubble(); }, 0),
+      onSlash, onSlashKey,
+      onAnchorClick: (id) => { if (thread(id) && S.active !== id) activate(id, false); },
+    });
+    $('source').addEventListener('input', () => { shiftMdAnchors(); scheduleDirty(); });
+    $('repo').onchange = async (e) => {
+      if (!confirmDiscard()) { e.target.value = S.repo; return; }
+      try { await selectRepo(e.target.value); } catch (err) { setStatus(err.message, 'bad'); }
+    };
+    $('filter').oninput = renderFiles;
+    $('branch').onchange = (e) => switchBranch(e.target.value);
+    $('fetch').onclick = () => loadBranches(true);
+    $('add-repo').onclick = () => { const r = $('add-row'); r.hidden = !r.hidden; if (!r.hidden) $('clone-url').focus(); };
+    $('clone-go').onclick = cloneRepo;
+    $('clone-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') cloneRepo(); });
+    $('mode-fmt').onclick = toFormattedMode;
+    $('mode-md').onclick = toMarkdownMode;
+    $('save').onclick = save;
+    $('ask-btn').onclick = startThread;
+    $('canvas').addEventListener('scroll', () => { updateBubble(); if (!$('slash').hidden) hideSlash(); });
+
+    // bubble buttons keep editor focus
+    $('bubble').addEventListener('mousedown', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+    $('bubble').querySelectorAll('[data-cmd]').forEach((btn) => { btn.onclick = () => { ed.cmd(btn.dataset.cmd); updateBubble(); }; });
+    $('b-link').onclick = () => showLinkRow(true);
+    $('link-apply').onclick = () => { ed.setLink($('link-url').value.trim()); showLinkRow(false); ed.focus(); updateBubble(); };
+    $('link-cancel').onclick = () => { showLinkRow(false); ed.focus(); };
+    $('link-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('link-apply').click(); } if (e.key === 'Escape') $('link-cancel').click(); });
+    $('b-ask').onclick = startThread;
+
+    addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (EMBEDDED) { clearTimeout(dirtyTimer); checkDirty(); HOST.save(); } else save();
+      }
+    });
+    addEventListener('resize', updateBubble);
+    addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    renderState();
+    if (EMBEDDED) HOST.reload = reloadFromHost;
+    loadRepos()
+      .then(() => { if (EMBEDDED && HOST.file) return openFile(HOST.file); })
+      .catch((e) => setStatus(e.message, 'bad'));
+  }
+  init();
+})();
