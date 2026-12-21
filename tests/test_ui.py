@@ -58,6 +58,8 @@ try:
     check("Git repo: Git controls back", pg.locator("#branch").is_visible() and pg.locator("#local-note").is_hidden() and pg.locator("#save").inner_text()=="Save and push")
     pg.locator("#files li",has_text="README.md").click(); expect(pg.locator("#editor h1")).to_have_text("Alpha readme")
     check("render: em, list, no front matter", pg.locator("#editor em").inner_text()=="text" and pg.locator("#editor li").count()==2 and "title: Hello" not in pg.locator("#editor").inner_text())
+    fs=pg.evaluate("()=>{const f=s=>getComputedStyle(document.querySelector(s)).fontSize;return {vscode:document.documentElement.classList.contains('vscode'),body:f('body'),doc:f('.ProseMirror'),src:f('#source'),path:f('#path')}}")
+    check("own text sizes outside VS Code", fs=={"vscode":False,"body":"14px","doc":"17px","src":"13.5px","path":"13px"}, fs)
     # --- selection toolbar
     check("no toolbar without selection", pg.locator("#bubble").is_hidden())
     sel_para(pg,"Some"); expect(pg.locator("#bubble")).to_be_visible()

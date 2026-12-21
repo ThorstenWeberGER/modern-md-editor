@@ -437,3 +437,27 @@ html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
 .git-only[hidden] { display: none; }
 .local-note { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
 html[data-skin="git"] .git .local-note { color: #c7ccff; }
+
+/* ---- VS Code plugin: text sizes follow VS Code (html.vscode is set by vscode/webview-shim.js; other hosts never match).
+   --vscode-font-size is VS Code's interface size, --vscode-editor-font-size its editor.fontSize; VS Code updates both live.
+   Every size keeps its ratio to the local app's base: interface sizes /14px, document sizes /17px. */
+:root.vscode { --mde-ui: var(--vscode-font-size, 14px); --mde-doc: var(--vscode-editor-font-size, 17px); }
+:root.vscode body, :root.vscode .msg, :root.vscode .diff { font-size: var(--mde-ui); }
+:root.vscode .lbl, :root.vscode .claude-head .muted, :root.vscode .change-head, :root.vscode .check .hint,
+:root.vscode .ai .hint, :root.vscode .ai-result, :root.vscode .local-note { font-size: calc(var(--mde-ui) * 12.5 / 14); }
+:root.vscode .version { font-size: calc(var(--mde-ui) * 12 / 14); }
+:root.vscode .error, :root.vscode .status, :root.vscode .path, :root.vscode .state, :root.vscode .t-quote.whole,
+:root.vscode .change .undo, :root.vscode .chips button, :root.vscode .bubble button { font-size: calc(var(--mde-ui) * 13 / 14); }
+:root.vscode .notice, :root.vscode .claude-empty, :root.vscode .t-quote { font-size: calc(var(--mde-ui) * 13.5 / 14); }
+:root.vscode .claude-head strong { font-size: calc(var(--mde-ui) * 16 / 14); }
+:root.vscode .settings h2 { font-size: calc(var(--mde-ui) * 17 / 14); }
+:root.vscode .brand { font-size: calc(var(--mde-ui) * 19 / 14); }
+:root.vscode .empty-title { font-size: calc(var(--mde-ui) * 25 / 14); }
+:root.vscode[data-skin="contact"] .brand, :root.vscode[data-skin="contact"] .empty-title { font-size: calc(var(--mde-ui) * 26 / 14); }
+:root.vscode[data-skin="riso"] .brand { font-size: calc(var(--mde-ui) * 24 / 14); }
+:root.vscode[data-skin="riso"] .empty-title { font-size: calc(var(--mde-ui) * 32 / 14); }
+:root.vscode .ProseMirror, :root.vscode #source { font-size: var(--mde-doc); }
+:root.vscode .ProseMirror pre { font-size: calc(var(--mde-doc) * 14 / 17); }
+:root.vscode .ProseMirror .md-html { font-size: calc(var(--mde-doc) * 13 / 17); }
+:root.vscode .ProseMirror table { font-size: calc(var(--mde-doc) * 15 / 17); }
+/* ---- end VS Code text sizes */
