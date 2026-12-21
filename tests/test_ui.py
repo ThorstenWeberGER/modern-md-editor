@@ -43,7 +43,7 @@ try:
     # --- local folder without Git
     groups=pg.eval_on_selector_all("#repo optgroup","els=>els.map(e=>e.label)")
     check("repo list groups Git repos and local folders", groups==["Git repos","Local folders"], groups)
-    pg.select_option("#repo","notes"); expect(pg.locator("#files li")).to_have_count(2)
+    pg.select_option("#repo","notes"); expect(pg.locator("#save")).to_have_text("Save"); expect(pg.locator("#files li")).to_have_count(2)
     check("local folder: Git controls hidden, plain Save", pg.locator("#branch").is_hidden() and pg.locator("#message").is_hidden() and pg.locator("#local-note").is_visible() and pg.locator("#save").inner_text()=="Save")
     pg.locator("#files li",has_text="plan.md").click(); expect(pg.locator("#editor h1")).to_have_text("Plan")
     pg.locator("#editor p").first.click(); pg.keyboard.press("End"); pg.keyboard.type(" Added.")
@@ -54,7 +54,7 @@ try:
     open(f"{ROOT}/notes/plan.md","ab").write(b"\r\nOther program.\r\n")
     pg.locator("#editor p").first.click(); pg.keyboard.press("End"); pg.keyboard.type(" Third."); pg.click("#save"); expect(pg.locator("#status")).to_contain_text("changed by another program")
     check("outside change not overwritten", b"Other program." in open(f"{ROOT}/notes/plan.md","rb").read() and b"Third." not in open(f"{ROOT}/notes/plan.md","rb").read())
-    pg.select_option("#repo","alpha"); expect(pg.locator("#files li").first).to_be_visible()
+    pg.select_option("#repo","alpha"); expect(pg.locator("#save")).to_have_text("Save and push"); expect(pg.locator("#files li",has_text="README.md")).to_be_visible()
     check("Git repo: Git controls back", pg.locator("#branch").is_visible() and pg.locator("#local-note").is_hidden() and pg.locator("#save").inner_text()=="Save and push")
     pg.locator("#files li",has_text="README.md").click(); expect(pg.locator("#editor h1")).to_have_text("Alpha readme")
     check("render: em, list, no front matter", pg.locator("#editor em").inner_text()=="text" and pg.locator("#editor li").count()==2 and "title: Hello" not in pg.locator("#editor").inner_text())
