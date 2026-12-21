@@ -101,7 +101,7 @@ Click the gear icon at the top.
 ## Known limits
 
 - **An edited paragraph, list or table may be tidied up.** The parts of a file you do not touch are saved exactly as they were. A paragraph, list or table you change is written in one consistent style (for example a paragraph spread over several lines becomes one line). The Markdown button lets you edit the plain text instead.
-- **It does not merge.** Pull works when only GitHub has new commits. If you and a teammate both committed, the editor stops and says so; merge in GitHub Desktop or git, then sync again.
+- **It does not merge.** Pull works when only GitHub has new commits. If you and a teammate both committed, the editor shows "Diverged"; merge in GitHub Desktop or git, then click Fetch.
 - **A "Connect to GitHub" window may appear.** It comes from Git's login helper (Git Credential Manager), not from the editor, whenever Git needs your GitHub login. In the editor that happens only when you fetch, push, pull or add a project, never at start. In VS Code it comes from VS Code's own automatic fetch; to stop it at start, turn off the VS Code setting **Git: Autofetch**. If a second window stays open after "Authentication Succeeded", close it: you are signed in.
 - **Conversations with Claude are not kept.** They disappear when you open another file.
 - **The Windows and Mac versions are tested automatically**, but not yet by hand on each system.

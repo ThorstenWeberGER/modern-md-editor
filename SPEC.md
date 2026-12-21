@@ -83,15 +83,16 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - **main or master:** the branch picker turns yellow and a note under it says "Commits on main go straight to the shared branch. Enter a new branch in Source Control to keep them apart." Detached HEAD: the note says commits need a new branch.
 
 ## Source Control (Git repos)
-- **Save writes, Commit records, Sync uploads.** Save (button or Ctrl+S) only writes the open file, in repos the same way as in local folders, with the same `version` check (409 if the file changed on disk since it was opened). Nothing is committed or pushed on Save.
+- **Save writes, Commit records, Sync uploads.** Save (button or Ctrl+S) only writes the open file, in repos the same way as in local folders, with the same `version` check (409 if the file changed on disk since it was opened; a save without a `version` is refused). Nothing is committed or pushed on Save.
 - A compact panel at the bottom of the sidebar, below the file list. Its head line shows "Source Control", the current branch, and the counts against the upstream branch: `↑2 ↓1` (to push, to pull; `git rev-list --left-right --count @{u}...HEAD`, as of the last fetch), `✓` when level, "not on GitHub" when the branch has no upstream.
-- **Changed files:** the markdown files from the app's own file list that `git status` shows as changed, each with a checkbox (all checked by default) and its state letter (M, A, D, R). Untracked files and files outside the list never show.
-- **Commit message** and **New branch** fields, and **Commit** (reads "Commit N files" for more than one). Commit stages and commits only the checked files (`git commit --only -- <paths>`), with the message (default "Update <path>" or "Update N files"). It never pushes. With a new branch name it first creates that branch from HEAD, keeping the changes; a name that exists already or is not valid is refused; on a detached HEAD a new branch is required. If the open file has unsaved changes, Commit asks to save it first.
-- **Sync button** in the head line, named for what it does: **Publish** (no upstream: `git push -u origin <branch>`), **Push** (ahead), **Pull** (behind), **Sync** (both). It fetches the branch's remote first. Behind only: `git merge --ff-only @{u}` (a fast-forward pull, never a merge commit). Ahead: pushes the current branch to its upstream, never `--force`, never another branch. Ahead and behind: refused with what to do (merge in git), nothing changes. After a pull the file list and the open file reload (an open file with unsaved changes keeps them; Save then refuses if the file changed).
+- **Changed files:** the markdown files from the app's own file list that `git status` shows as changed, each with a checkbox (all checked by default) and its state letter (M, A, D, R). Untracked files and files outside the list never show. Files staged outside the app are left as they are and never committed by it.
+- **Commit message** and **New branch** fields, and **Commit** (reads "Commit N files" for more than one). Commit stages and commits only the checked files (`git commit --only -- <paths>`), with the message (default "Update <path>" or "Update N files"). It never pushes. With a new branch name it first creates that branch from HEAD, keeping the changes; a name that exists already (here or as a branch on GitHub) or is not valid is refused; on a detached HEAD a new branch is required. If the open file has unsaved changes, Commit asks to save it first.
+- **Sync button** in the head line, named for what it does: **Publish** (no upstream: `git push -u origin <branch>`), **Push** (ahead), **Pull** (behind). It fetches the branch's remote first. Behind only: `git merge --ff-only @{u}` (a fast-forward pull, never a merge commit). Ahead: pushes the current branch under its own name (`<branch>:<branch>`), never `--force`, never another branch. Ahead and behind: the button reads **Diverged** and is disabled, with a note: merge in git, then Fetch.
+- **Only a branch's own name.** If the branch follows a branch with another name (for example `origin/main`) or a local branch, the panel says so and offers no Sync; the server refuses it too. If the upstream is set but the branch on GitHub was deleted (for example after its pull request was merged), the panel says "deleted on GitHub" and offers no Publish, so the app never re-creates it. After a pull the file list and the open file reload (an open file with unsaved changes keeps them; Save then refuses if the file changed).
 - **A failed push** keeps the commits; the message says so and shows git's text, and the button still reads Push (the ahead count stays), so a retry is one click.
 - **Collapsed:** with nothing to commit and nothing to push or pull, the panel is one line.
 - **Messages from git actions** (fetch, checkout, commit, sync) show in the panel and stay until dismissed (×) or replaced by the next git action; opening files or saving does not clear them. Switching repo clears them. Errors say where the user is, for example "Commit failed. Now on branch 'x' (new); your files are saved on disk, not committed."
-- The panel refreshes after Save, Commit, Sync, Fetch, a branch switch, and when the window gets focus.
+- The panel refreshes after Save, Commit, Sync, Fetch, a branch switch, and when the window gets focus. A refresh never waits behind a running push (for example a sign-in): it keeps what is shown.
 - Not shown for local folders and inside VS Code (VS Code has its own Source Control).
 
 ## Editor behaviour
@@ -136,10 +137,10 @@ Browser mode serves these over HTTP. The desktop window and the VS Code plugin a
 | GET `/api/workspace` | The open folder (or none), the recent folders, and whether this host can open folders (desktop window only) |
 | POST `/api/open` | Desktop window: open a folder from a folder dialog, or `recent` (one of the recent folders). Returns the folder, or `cancelled` |
 | POST `/api/clone` | Clone a GitHub repo into the parent folder. Desktop window with `pick: true`: ask for the parent folder first, then open it |
-| POST `/api/save` | Write the file after the `version` check (repo and local folder). Returns `saved`, the new `version`, `local`. 409 if the file changed on disk |
-| GET `/api/status?repo=` | Source Control: `branch`, `upstream`, `ahead`, `behind`, `changes` (`path`, `state`) of the listed files |
+| POST `/api/save` | Write the file after the `version` check (repo and local folder; `version` required). Returns `saved`, the new `version`, `local`. 409 if the file changed on disk |
+| GET `/api/status?repo=` | Source Control: `branch`, `upstream`, `ahead`, `behind`, `problem` (why Sync is not offered, or null), `changes` (`path`, `state`) of the listed files; `busy: true` while a commit or sync runs |
 | POST `/api/commit` | Commit the checked `paths` (listed files with changes) with `message`, on the current branch or `new_branch`. Never pushes. Returns `sha`, `branch`, `count`, `status` |
-| POST `/api/sync` | Current branch: fetch, fast-forward pull when behind, push when ahead (`-u` without upstream). Returns `pulled`, `pushed`, `push_error`, `status`; 409 when both sides changed |
+| POST `/api/sync` | Current branch: fetch, fast-forward pull when behind, push when ahead (`-u` without upstream). Returns `pulled`, `pushed`, `push_error`, `status`; 409 when both sides changed or the branch follows another name or was deleted on GitHub |
 | GET `/api/settings` | Backend, models, whether each key is set (never the key), the key store and any key store error |
 | POST `/api/settings` | Change backend, save or remove a key, change a model |
 | POST `/api/settings/test` | Send one tiny request to `cli`, `anthropic` or `openrouter`; returns `ok` with the answer and seconds, or the error |
@@ -164,7 +165,7 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 - The macOS and Linux executables still open the browser (browser mode): their own window is not built or tested yet. `python md_editor.py` with pywebview installed gives the window on macOS, and on Linux with GTK or Qt.
 - Executables are not code-signed. Windows SmartScreen warns on first start; macOS needs the quarantine flag removed (see README).
 - A "Connect to GitHub" window (Git Credential Manager) appears when git needs a login: in the app on Fetch, Push/Pull/Publish, or Add repo, never at start. It belongs to git, not to the app. When two git commands ask at once, one sign-in can leave a second window open; closing it is safe once the first sign-in succeeded.
-- The app pulls only by fast-forward. If both your branch and GitHub's have new commits, Sync stops and says so; merge in git, then sync again.
+- The app pulls only by fast-forward. If both your branch and GitHub's have new commits, the panel shows Diverged; merge in git, then Fetch.
 
 ## Done when
 1. Add a repo by name, pick repo and branch in the top sidebar section, see its files below.
@@ -177,6 +178,6 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 8. Open a `.md` file with the VS Code plugin, edit it, save with Ctrl+S, and see VS Code's git view show the change.
 9. The executable for each system starts and serves the app. On Windows it opens its own window with no console and no server, and the page reaches Python.
 10. Open a file in a folder without Git, save it, and see the file change on disk. A save after another program changed the file is refused.
-11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, a checkout with uncommitted changes, a save over a file changed on disk, and a Sync when both sides changed are refused.
+11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, a checkout with uncommitted changes, a save over a file changed on disk, a save without a version, and a Sync when both sides changed, when the branch follows another name, or when its branch on GitHub was deleted are refused.
 12. In VS Code, pick "Modern MD: Quiet" (or another skin's theme) in the colour theme picker and see the window take the skin's colours.
 13. Start the window for the first time without a folder: the start screen shows. Open a folder, clone a repo into a picked folder, and reopen a recent folder from it. Switch folders later with the Open folder button.

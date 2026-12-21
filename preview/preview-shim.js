@@ -50,9 +50,11 @@ This file has HTML and a comment, so it opens in Markdown mode.
   };
   const BR = { current: 'main', local: ['main', 'docs/handbook-cleanup'], remote_only: ['feature/new-faq'] };
   // Source Control without git: saved files count as changed, commits and pushes only move counters.
+  const VER = {}; // a version per sample file, raised on every save (the server uses a SHA-256 of the bytes)
+  const ver = (p) => 'v' + (VER[p] || 0);
   const SC = { changed: new Set(), ahead: 0, published: new Set(['main', 'docs/handbook-cleanup', 'feature/new-faq']) };
   const status = () => ({ branch: BR.current, upstream: SC.published.has(BR.current) ? 'origin/' + BR.current : null,
-    ahead: SC.ahead, behind: 0, changes: [...SC.changed].sort().map((path) => ({ path, state: 'M' })) });
+    ahead: SC.ahead, behind: 0, problem: null, changes: [...SC.changed].sort().map((path) => ({ path, state: 'M' })) });
   window.confirm = () => true; // dialogs are blocked in this frame
 
   const { buildPrompt, splitReply } = window.MDEPrompt;
@@ -75,16 +77,17 @@ This file has HTML and a comment, so it opens in Markdown mode.
     if (name === 'file') {
       const c = FILES[u.searchParams.get('path')];
       if (c === undefined) throw new Error('Unknown sample file');
-      return { content: c, branch: BR.current };
+      return { content: c, branch: BR.current, version: ver(u.searchParams.get('path')) };
     }
     if (name === 'settings') return { preview: true };
     if (name === 'save') {
       const path = body.path;
       if (FILES[path] === undefined) throw new Error('Unknown sample file');
+      if (body.version !== ver(path)) throw new Error('The file was changed since you opened it. Reopen it.');
       const text = body.content.endsWith('\n') ? body.content : body.content + '\n';
-      if (text === FILES[path]) return { saved: false, message: 'No changes to save', local: false };
-      FILES[path] = text; SC.changed.add(path); // kept in this tab only
-      return { saved: true, local: false };
+      if (text === FILES[path]) return { saved: false, message: 'No changes to save', local: false, version: ver(path) };
+      FILES[path] = text; SC.changed.add(path); VER[path] = (VER[path] || 0) + 1; // kept in this tab only
+      return { saved: true, local: false, version: ver(path) };
     }
     if (name === 'status') return status();
     if (name === 'commit') {
@@ -92,7 +95,7 @@ This file has HTML and a comment, so it opens in Markdown mode.
       if (!paths.length) throw new Error('Pick at least one file to commit');
       const nb = (body.new_branch || '').trim();
       if (nb && nb !== BR.current) {
-        if (BR.local.includes(nb) || BR.remote_only.includes(nb)) throw new Error(`Branch '${nb}' already exists. Switch to it first, or pick a new name.`);
+        if (BR.local.includes(nb) || BR.remote_only.includes(nb)) throw new Error(`Branch '${nb}' already exists (here or on GitHub). Switch to it first, or pick a new name.`);
         BR.local.push(nb); BR.current = nb; SC.ahead = 0;
       }
       paths.forEach((p) => SC.changed.delete(p)); SC.ahead++;

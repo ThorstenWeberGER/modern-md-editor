@@ -116,7 +116,7 @@ try:
     call("/api/save", {"repo": "alpha", "path": "README.md", "content": j["content"] + "\nMore.\n", "version": j["version"]})
     open(A + "/tracked.txt", "a").write("changed\n")
     s, st = call("/api/status?repo=alpha")
-    check("status: branch, upstream, counts, only changed files from the list", s == 200 and st == {"branch": "main", "upstream": "origin/main", "ahead": 0, "behind": 0,
+    check("status: branch, upstream, counts, only changed files from the list", s == 200 and st == {"branch": "main", "upstream": "origin/main", "ahead": 0, "behind": 0, "problem": None,
           "changes": [{"path": "README.md", "state": "M"}, {"path": "docs/guide.md", "state": "M"}]}, st)
     s, j = call("/api/status?repo=notes"); check("no status for a local folder", s == 400, (s, j))
     for bad, code in ((["tracked.txt"], 404), (["untracked.md"], 404), (["../beta/beta.md"], 404), (["docs/../README.md"], 404),
@@ -186,6 +186,44 @@ try:
     s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"]}); check("detached HEAD: commit needs a new branch", s == 400 and "Detached" in j.get("error", ""), (s, j))
     s, j = call("/api/sync", {"repo": "beta"}); check("detached HEAD: sync refused", s == 400, (s, j))
     s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"], "new_branch": "from-detached"}); check("detached HEAD: commit on a new branch", s == 200 and j["branch"] == "from-detached", (s, j))
+    # save needs the version it was opened with
+    for v in (None, "", 5):
+        s, j = call("/api/save", {"repo": "alpha", "path": "README.md", "content": "x", **({} if v is None else {"version": v})})
+        check(f"save without a version refused: {v!r}", s == 400 and "version" in j.get("error", ""), (s, j))
+    def edit(repo, path, extra):  # save a change through the app
+        s, j = call(f"/api/file?repo={repo}&path={path}")
+        return call("/api/save", {"repo": repo, "path": path, "content": j["content"] + extra, "version": j["version"]})
+    # a file staged outside the app is never part of a commit and stays staged
+    open(GUIDE, "ab").write(b"Staged elsewhere.\r\n"); git(A, "add", "docs/guide.md")
+    edit("alpha", "README.md", "\nOwn change.\n")
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["README.md"]})
+    check("commit leaves a file staged outside the app alone", s == 200 and git(A, "show", "--name-only", "--format=", "HEAD") == "README.md"
+          and git(A, "diff", "--cached", "--name-only") == "docs/guide.md", (s, j, git(A, "diff", "--cached", "--name-only")))
+    git(A, "reset", "-q", "--", "docs/guide.md"); git(A, "checkout", "--", "docs/guide.md")
+    # Sync pushes a branch only under its own name
+    main_remote = bare("rev-parse", "main").decode().strip()
+    git(A, "checkout", "-q", "-b", "trk", "--track", "origin/main")
+    edit("alpha", "README.md", "\nTracking main.\n"); call("/api/commit", {"repo": "alpha", "paths": ["README.md"]})
+    s, st = call("/api/status?repo=alpha"); check("status: branch following another name has a problem", "follows origin/main" in (st.get("problem") or ""), st)
+    s, j = call("/api/sync", {"repo": "alpha"})
+    check("sync refused for a branch that follows another name", s == 409 and "own name" in j.get("error", "") and bare("rev-parse", "main").decode().strip() == main_remote, (s, j))
+    local_main = git(A, "rev-parse", "main")
+    git(A, "checkout", "-q", "-b", "topic", "main"); git(A, "branch", "-q", "--set-upstream-to=main")
+    edit("alpha", "README.md", "\nTopic.\n"); call("/api/commit", {"repo": "alpha", "paths": ["README.md"]})
+    s, j = call("/api/sync", {"repo": "alpha"})
+    check("sync refused for a branch that follows a local branch", s == 409 and "local branch" in j.get("error", "") and git(A, "rev-parse", "main") == local_main, (s, j))
+    # the branch on GitHub was deleted (pull request merged, pruned): no Publish, no re-creating it
+    git(A, "checkout", "-q", "-b", "gone", "main"); s, j = call("/api/sync", {"repo": "alpha"}); check("gone: published first", s == 200 and j["pushed"], (s, j))
+    bare("branch", "-D", "gone"); call("/api/branches?repo=alpha&fetch=1")
+    s, st = call("/api/status?repo=alpha"); check("status: deleted on GitHub", st.get("upstream") is None and "deleted on GitHub" in (st.get("problem") or ""), st)
+    s, j = call("/api/sync", {"repo": "alpha"})
+    check("sync does not re-create a branch deleted on GitHub", s == 409 and not bare("branch", "--list", "gone").strip(), (s, j))
+    # a new branch name that exists only on GitHub is refused too
+    git(other, "push", "-q", "origin", "HEAD:refs/heads/only-remote"); call("/api/branches?repo=alpha&fetch=1")
+    edit("alpha", "README.md", "\nNew.\n")
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["README.md"], "new_branch": "only-remote"})
+    check("commit: name that exists only on GitHub refused", s == 400 and "already exists" in j.get("error", "") and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "gone", (s, j))
+    git(A, "checkout", "--", "README.md"); git(A, "checkout", "-q", "main")
 
     # ask: one thread turn via the CLI backend
     U = lambda t: {"role": "user", "text": t}
@@ -259,6 +297,11 @@ try:
     for other in ("https://evil.example.com/", "file:///tmp/other.html", "", None):
         win.url = other; r = api.request("/api/repos"); check(f"desktop: refused on {other!r}", r["ok"] is False and "Refused" in r["error"], r)
     check("desktop: API shows only request()", [n for n in dir(api) if not n.startswith("_")] == ["request"])
+    win.url = page; m.SAVE_LOCK.acquire()
+    try:
+        r = api.request("/api/status?repo=alpha"); check("status does not wait behind a long push", r["ok"] and r["data"] == {"busy": True}, r)
+    finally:
+        m.SAVE_LOCK.release()
     # start screen: open a folder from a dialog (a stand-in here), clone into a picked folder, recent folders
     from pathlib import Path as P
     os.environ["MDE_CONFIG_DIR"] = "/tmp/mdtest/config"  # never the user's own settings

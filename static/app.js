@@ -398,16 +398,16 @@
     const repo = S.repo, seq = ++SC.seq;
     try {
       const st = await api('/api/status?repo=' + encodeURIComponent(repo));
-      if (repo !== S.repo || seq !== SC.seq) return;
+      if (repo !== S.repo || seq !== SC.seq || st.busy) return; // busy: a push is running, keep what is shown
       if (SC.status && JSON.stringify(st) === JSON.stringify(SC.status) && !$('sc').hidden) return;
       SC.status = st;
     } catch (e) { gitStatus(e.message, 'bad'); return; }
     renderSC();
   }
   function syncAction(st) {
-    if (!st.branch) return null;
+    if (!st.branch || st.problem) return null;
     if (!st.upstream) return { label: 'Publish', title: 'Push ' + st.branch + ' to GitHub for the first time. Pushes this branch only.' };
-    if (st.ahead && st.behind) return { label: 'Sync', title: 'Your branch and GitHub\'s both have new commits. The app does not merge: Sync explains what to do.' };
+    if (st.ahead && st.behind) return { label: 'Diverged', off: true, title: 'Both sides have new commits. The app does not merge.' };
     if (st.behind) return { label: 'Pull', title: 'Get ' + st.behind + ' new commit(s) from GitHub (fast-forward only, never a merge).' };
     if (st.ahead) return { label: 'Push', title: 'Push ' + st.ahead + ' commit(s) on ' + st.branch + ' to GitHub. Pushes this branch only, never forced.' };
     return null;
@@ -421,6 +421,7 @@
     $('sc-branch').textContent = st.branch || '(detached HEAD)';
     const counts = $('sc-counts');
     if (!st.branch) { counts.textContent = ''; counts.title = ''; }
+    else if (!st.upstream && st.problem) { counts.textContent = 'deleted on GitHub'; counts.title = st.problem; }
     else if (!st.upstream) { counts.textContent = 'not on GitHub'; counts.title = 'This branch has no copy on GitHub yet.'; }
     else if (!st.ahead && !st.behind) { counts.textContent = '✓'; counts.title = 'Level with ' + st.upstream + ' (as of the last fetch).'; }
     else {
@@ -431,8 +432,12 @@
     const sync = $('sc-sync');
     sync.hidden = !act;
     if (act) { sync.textContent = act.label; sync.title = act.title; }
-    sync.disabled = SC.busy;
-    $('sc').classList.toggle('collapsed', !paths.length && !act);
+    sync.disabled = SC.busy || !!(act && act.off);
+    const note = $('sc-note');
+    note.textContent = st.problem || (act && act.off
+      ? 'Your branch and GitHub\'s both have new commits. Merge them in git, then Fetch here.' : '');
+    note.hidden = !note.textContent;
+    $('sc').classList.toggle('collapsed', !paths.length && !act && !st.problem);
     $('sc-body').hidden = !paths.length;
     const ul = $('sc-files');
     ul.textContent = '';
@@ -469,6 +474,7 @@
   }
   async function commit() {
     if (SC.busy || !SC.status) return;
+    clearTimeout(dirtyTimer); checkDirty(); // the last keystrokes count
     if (S.dirty && S.path) {
       if (!confirm('The open file has unsaved changes. Save it, then commit?')) return;
       await save();
@@ -497,7 +503,7 @@
   async function sync() {
     if (SC.busy || !SC.status) return;
     const act = syncAction(SC.status);
-    if (!act) return;
+    if (!act || act.off) return;
     scBusy(true); gitStatus(act.label === 'Pull' ? 'Pulling from GitHub…' : act.label === 'Publish' ? 'Publishing…' : 'Syncing with GitHub…');
     try {
       const r = await api('/api/sync', { repo: S.repo });
@@ -526,6 +532,7 @@
     S.files = f.files;
     renderFiles();
     if (!S.path) return;
+    clearTimeout(dirtyTimer); checkDirty(); // S.dirty lags typing by 150 ms
     if (S.dirty) { showNotice('Files changed on disk after the pull. Save may be refused for this file; copy your text first.'); return; }
     const p = S.path;
     if (!S.files.includes(p)) { closeFile(); return; }

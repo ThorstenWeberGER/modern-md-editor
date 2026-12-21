@@ -383,7 +383,7 @@ def file_bytes(old, content):
 
 def write_checked(full, data, old, version):
     """Write a file in place. Refuses if another program changed it since it was opened (version = SHA-256)."""
-    if version and hashlib.sha256(old).hexdigest() != version:
+    if hashlib.sha256(old).hexdigest() != version:
         raise ApiError(409, "The file was changed by another program since you opened it. "
                             "Copy your text, reopen the file, and apply your change again.")
     if data == old:
@@ -406,7 +406,9 @@ def api_save(d):
     content = d.get("content")
     if not isinstance(content, str):
         raise ApiError(400, "content missing")
-    version = d.get("version") if isinstance(d.get("version"), str) else ""
+    version = d.get("version")
+    if not isinstance(version, str) or not version:
+        raise ApiError(400, "version missing: reopen the file, then save again")
     with SAVE_LOCK:
         old = full.read_bytes()
         out = write_checked(full, file_bytes(old, content), old, version)
@@ -448,17 +450,41 @@ def changed_md(repo):
     return sorted(changes, key=lambda c: c["path"])
 
 
+def tracking_problem(repo, branch, up):
+    """Why Sync must not push this branch, or None. Sync pushes a branch only to its own name on a remote."""
+    cfg = lambda k: git(repo, "config", "--get", f"branch.{branch}.{k}", check=False).stdout.strip()
+    merge, remote = cfg("merge"), cfg("remote")
+    if not merge:
+        return None  # no upstream: Publish pushes it under its own name
+    if not up:
+        return (f"The branch '{branch}' was deleted on GitHub (for example after its pull request was merged). "
+                "Nothing to sync: switch to another branch, or publish it again in git if you still need it.")
+    if remote == ".":
+        return (f"This branch follows the local branch '{up}', not a branch on GitHub. "
+                "Publish it under its own name in git.")
+    if merge != "refs/heads/" + branch:
+        return (f"This branch follows {up}, not {remote}/{branch}. "
+                "The app pushes a branch only under its own name: publish it under its own name in git.")
+    return None
+
+
 def git_status(repo):
     branch = current_branch(repo)
     up = upstream_of(repo) if branch else None
     ahead, behind = ahead_behind(repo) if up else (0, 0)
-    return {"branch": branch, "upstream": up, "ahead": ahead, "behind": behind, "changes": changed_md(repo)}
+    return {"branch": branch, "upstream": up, "ahead": ahead, "behind": behind,
+            "problem": tracking_problem(repo, branch, up) if branch else None, "changes": changed_md(repo)}
 
 
 def api_status(q):
     repo = get_git_repo(q.get("repo", [""])[0])
-    with SAVE_LOCK:  # never between the steps of a commit or sync
+    # Never read between the steps of a commit or sync, but never wait behind a long push (a sign-in) either.
+    if not SAVE_LOCK.acquire(timeout=2):
+        return {"busy": True}
+    try:
         return git_status(repo)
+    finally:
+        SAVE_LOCK.release()
 
 
 def api_commit(d):
@@ -484,8 +510,10 @@ def api_commit(d):
         if new_branch:
             if not valid_branch_name(repo, new_branch):
                 raise ApiError(400, "Not a valid branch name")
-            if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + new_branch, check=False).returncode == 0:
-                raise ApiError(400, f"Branch '{new_branch}' already exists. Switch to it first, or pick a new name.")
+            if any(git(repo, "show-ref", "--verify", "--quiet", ref + new_branch, check=False).returncode == 0
+                   for ref in ("refs/heads/", "refs/remotes/origin/")):
+                raise ApiError(400, f"Branch '{new_branch}' already exists (here or on GitHub). "
+                                    "Switch to it first, or pick a new name.")
         elif branch is None:
             raise ApiError(400, "Detached HEAD: enter a new branch name to commit.")
         changed = {c["path"] for c in changed_md(repo)}
@@ -514,6 +542,9 @@ def api_sync(d):
             raise ApiError(400, "Detached HEAD: commit on a new branch first.")
         out = {"branch": branch, "pulled": 0, "pushed": False}
         up = upstream_of(repo)
+        problem = tracking_problem(repo, branch, up)
+        if problem:
+            raise ApiError(409, problem + " Nothing was pulled or pushed.")
         if up:
             f = git(repo, "fetch", check=False, timeout=90)  # the branch's own remote
             if f.returncode != 0:
@@ -533,9 +564,9 @@ def api_sync(d):
             if not ahead:
                 out["status"] = git_status(repo)
                 return out
-            remote = git(repo, "config", "--get", f"branch.{branch}.remote", check=False).stdout.strip() or "origin"
-            target = git(repo, "config", "--get", f"branch.{branch}.merge", check=False).stdout.strip() or "refs/heads/" + branch
-            push = git(repo, "push", remote, "HEAD:" + target, check=False)  # this branch only, never --force
+            remote = git(repo, "config", "--get", f"branch.{branch}.remote", check=False).stdout.strip()
+            # tracking_problem made sure the upstream is this branch's own name on a real remote
+            push = git(repo, "push", remote, f"refs/heads/{branch}:refs/heads/{branch}", check=False)  # never --force
         else:
             push = git(repo, "push", "-u", "origin", branch, check=False)
         out["pushed"] = push.returncode == 0

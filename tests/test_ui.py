@@ -196,6 +196,22 @@ try:
     pg.click("#sc-sync"); expect(pg.locator("#git-status")).to_contain_text("Pushed ui/edit")
     check("push sent all three commits", subprocess.run(["git","--git-dir","/tmp/mdtest/remotes/alpha.git","log","-1","--format=%s","ui/edit"],capture_output=True,text=True).stdout.strip()=="Guide edits")
     subprocess.run(["git","-C",f"{ROOT}/alpha","checkout","--","README.md"])
+    # --- pull: a teammate's commit arrives; a clean open file reloads, a dirty one keeps the user's text
+    oth="/tmp/mdtest/other-ui"; subprocess.run(["rm","-rf",oth]); subprocess.run(["git","clone","-q","-b","ui/edit","/tmp/mdtest/remotes/alpha.git",oth],env=env)
+    def remote_edit(text):
+        open(f"{oth}/docs/guide.md","ab").write(text); subprocess.run(["git","-C",oth,"commit","-qam","teammate"],env=env); subprocess.run(["git","-C",oth,"push","-q"],env=env,capture_output=True)
+    remote_edit(b"\r\nFrom a teammate.\r\n")
+    pg.click("#fetch"); expect(pg.locator("#sc-sync")).to_have_text("Pull"); expect(pg.locator("#sc-counts")).to_have_text("↓1")
+    pg.click("#sc-sync"); expect(pg.locator("#git-status")).to_contain_text("Pulled 1 commit")
+    expect(pg.locator("#editor")).to_contain_text("From a teammate.")
+    check("pull reloads the clean open file", pg.locator("#state").inner_text()=="Saved" and pg.locator("#sc-sync").is_hidden())
+    remote_edit(b"\r\nSecond remote.\r\n")
+    pg.click("#fetch"); expect(pg.locator("#sc-sync")).to_have_text("Pull")
+    pg.locator("#editor p",has_text="From a teammate").click(); pg.keyboard.press("End"); pg.keyboard.type(" Mine.")
+    pg.click("#sc-sync")  # at once: within the 150 ms before the dirty check runs
+    expect(pg.locator("#git-status")).to_contain_text("Pulled 1 commit"); expect(pg.locator("#notice")).to_contain_text("changed on disk")
+    check("pull keeps the user's unsaved text", "Mine." in pg.locator("#editor").inner_text() and "Second remote." not in pg.locator("#editor").inner_text()
+          and "Second remote." in open(f"{ROOT}/alpha/docs/guide.md").read())
     # --- repo switch + filter
     pg.select_option("#repo","beta"); expect(pg.locator("#files li").first).to_have_text("beta.md")
     check("repo switch clears the git message", pg.locator("#git-status").is_hidden())
