@@ -4,7 +4,7 @@ This guide sets up a Microsoft account, a Marketplace publisher, a GitHub reposi
 
 Publishing uses **Trusted Publishing (OIDC)**. No Personal Access Token (PAT), no Azure DevOps organization and no GitHub secret for the Marketplace. GitHub proves to the Marketplace which repository and workflow is publishing.
 
-Status (Dec 2026): set up and tested for Modern MD Editor (values in [This project](#this-project)). The last section, [Verification](#verification), lists what is not yet confirmed.
+Status (Dec 2026): set up for Modern MD Editor, first publish with v1.0.0 (values in [This project](#this-project)). The last section, [Verification](#verification), lists what is not yet confirmed.
 
 ## Contents
 
@@ -68,7 +68,7 @@ No Azure DevOps organization is needed for any of this.
 - `publisher` must equal the publisher ID exactly.
 - `icon`: PNG, at least 128x128 (SVG is not allowed).
 - The README next to `package.json` becomes the Marketplace page. Use full `https://` addresses for images when the extension lives in a subfolder of the repository.
-- Optional: `"preview": true` shows the "Preview" label on the Marketplace (this project sets it while the version is below 1.0.0).
+- Optional: `"preview": true` shows the "Preview" label on the Marketplace (this project set it before 1.0.0).
 - Check the package locally: `npx @vscode/vsce@4 package` writes a `.vsix`. Install it with **Extensions: Install from VSIX...** to try it.
 
 ## Step 3: Trusted Publishing policy
@@ -209,7 +209,7 @@ Without `OVSX_PAT` the workflow skips Open VSX.
 | Policy | Release workflow, GitHub Actions, `ThorstenWeberGER` / `modern-md-editor` / `build.yml`, no environment |
 | Publishing job | `marketplace` in [build.yml](../.github/workflows/build.yml), after the GitHub release |
 | Open VSX | secret `OVSX_PAT`, optional |
-| First tagged run | v0.10.0: result pending |
+| First tagged run | v1.0.0: result pending |
 
 ## Appendix: brief for a Claude session
 

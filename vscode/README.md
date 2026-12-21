@@ -43,6 +43,5 @@ Click the gear in the editor's top bar and pick one:
 
 - The plugin never runs git and never asks for a GitHub login. A "Connect to GitHub" window comes from VS Code's own automatic fetch; turn off **Git: Autofetch** to stop it at start.
 - Claude sees only the passage you selected and the file it belongs to.
-- Early version (before 1.0): it works and is tested, but details may still change.
 
 Source, changelog and the standalone app for Windows, Mac and Linux: [github.com/ThorstenWeberGER/modern-md-editor](https://github.com/ThorstenWeberGER/modern-md-editor)

@@ -6,7 +6,7 @@ Usage: python md_editor.py [FOLDER]                 own window (needs pywebview;
        python md_editor.py FOLDER --no-browser      local server only (tests)
 See SPEC.md for scope and rules. Python 3.8+. Standard library only, except pywebview for the window.
 """
-__version__ = "0.10.1"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
+__version__ = "1.0.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
 
 import argparse
 import base64

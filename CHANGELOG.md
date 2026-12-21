@@ -1,6 +1,11 @@
 # Changelog
 
-Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release is a pre-release: things may still change between minor versions.
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release was a pre-release.
+
+## 1.0.0 (2026-12-21)
+
+- **First stable release, and first on the VS Code Marketplace.** No new features since 0.10.1. The GitHub release is a regular release, and the plugin no longer carries the "Preview" label.
+- **Marketplace publishing without a token:** a version tag publishes the plugin through Trusted Publishing (OIDC); no `VSCE_PAT` secret. How to set this up for any extension: [docs/publishing-vscode-marketplace.md](docs/publishing-vscode-marketplace.md).
 
 ## 0.10.1 (2026-12-21)
 

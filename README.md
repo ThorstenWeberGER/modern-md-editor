@@ -16,7 +16,7 @@ Many teams keep handbooks, notes and guides as markdown files, on GitHub or just
 - **In VS Code** (recommended): a plugin that opens any markdown file in the editor, right next to your code. See [VS Code plugin](#vs-code-plugin).
 - **As an app of its own** for Windows, Mac and Linux, for people who do not use VS Code. See [Standalone app](#standalone-app).
 
-**Status: early version.** It works and is tested, but details may still change before version 1.0. What changed in each version is in the [changelog](CHANGELOG.md).
+**Status: version 1.0.** It works and is tested; from 1.0 on, changes follow Semantic Versioning. What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## VS Code plugin
 
@@ -168,7 +168,7 @@ The window runs no server: the page calls Python directly, and only the editor's
 | Editor bundle, after changing `src/editor.js` | `npm install && npm run build` |
 | Banner, after changing `docs/hero-banner.html` | `python docs/render_banner.py` |
 
-**Release:** GitHub Actions tests every push and builds the executables on Windows, macOS and Linux, and the plugin. Raise the version in `md_editor.py` and `vscode/package.json`, add it to `CHANGELOG.md`, then push a tag such as `v0.5.0` (or create the release with that tag on GitHub). The build attaches the files. Versions before 1.0 are marked as pre-releases. The same tag publishes the plugin to the VS Code Marketplace through Trusted Publishing (no token: the Trusted Publishing policy on the Marketplace publisher page names owner `ThorstenWeberGER`, repository `modern-md-editor` and workflow `build.yml`; these must match exactly) and to Open VSX, if the repository secret `OVSX_PAT` is set (Settings, Secrets and variables, Actions); without it that step is skipped. The full setup, for this or any other extension, is in [docs/publishing-vscode-marketplace.md](docs/publishing-vscode-marketplace.md). The plugin's icon is rendered from `vscode/icon.html` with `python docs/render_banner.py --icon`. Tests are described in [tests/README.md](tests/README.md), the full rules in [SPEC.md](SPEC.md).
+**Release:** GitHub Actions tests every push and builds the executables on Windows, macOS and Linux, and the plugin. Raise the version in `md_editor.py` and `vscode/package.json`, add it to `CHANGELOG.md`, then push a tag such as `v0.5.0` (or create the release with that tag on GitHub). The build attaches the files. Tags with a suffix such as `v1.1.0-beta` are marked as pre-releases. The same tag publishes the plugin to the VS Code Marketplace through Trusted Publishing (no token: the Trusted Publishing policy on the Marketplace publisher page names owner `ThorstenWeberGER`, repository `modern-md-editor` and workflow `build.yml`; these must match exactly) and to Open VSX, if the repository secret `OVSX_PAT` is set (Settings, Secrets and variables, Actions); without it that step is skipped. The full setup, for this or any other extension, is in [docs/publishing-vscode-marketplace.md](docs/publishing-vscode-marketplace.md). The plugin's icon is rendered from `vscode/icon.html` with `python docs/render_banner.py --icon`. Tests are described in [tests/README.md](tests/README.md), the full rules in [SPEC.md](SPEC.md).
 
 </details>
 
