@@ -244,11 +244,64 @@
     checkDirty();
   }
 
+  // ---- the open folder: its name on top of the sidebar, and where the user left off in it (not in VS Code)
+  const WS = { root: '' };
+  // Each folder or repo load gets a number; a response that arrives after a newer load started is dropped.
+  let loadSeq = 0;
+  async function loadFolderHead(my) {
+    if (EMBEDDED) return;
+    let ws = null;
+    try { ws = await api('/api/workspace'); } catch (e) { /* the hosted preview has no folder */ }
+    if (my !== loadSeq) return;
+    WS.root = (ws && ws.root) || '';
+    $('folder-row').hidden = !WS.root;
+    if (!WS.root) return;
+    $('folder-text').textContent = ws.name || WS.root;
+    $('folder-name').title = DESKTOP ? WS.root : WS.root + '\nTo open another folder, start the app again with that folder.';
+    if (!DESKTOP) $('open-folder').title = 'How to open another folder';
+  }
+  // Windows paths compare without case (like Python's normcase), so C:\Docs and c:\docs share one place.
+  const placeKey = () => 'last:' + (/^[a-zA-Z]:|\\/.test(WS.root) ? WS.root.toLowerCase() : WS.root);
+  function lastPlace() {
+    if (!WS.root) return null;
+    try { return JSON.parse(pref.get(placeKey(), 'null')); } catch (e) { return null; }
+  }
+  function rememberPlace(file) {
+    if (WS.root && S.repo) pref.set(placeKey(), JSON.stringify({ repo: S.repo, file: file || '' }));
+  }
+  // A message above the file list: "Loading…" while repos and files load, or the error. Empty hides it.
+  function filesMsg(text, kind) {
+    const p = $('files-msg');
+    if (text) $('files').textContent = '';
+    p.textContent = text || '';
+    p.className = 'files-msg' + (kind ? ' ' + kind : '');
+    p.hidden = !text;
+  }
+
   // ---- repos and files
+  // select: a repo to show (after a clone). Otherwise the repo and file the user had open last time in this folder.
+  // Errors show in the file list (not thrown), so they appear once.
   async function loadRepos(select) {
-    const repos = await api('/api/repos');
-    S.repos = repos;
-    quick.lists.clear(); // lists of a folder opened before never show
+    const my = ++loadSeq;
+    filesMsg('Loading…');
+    try {
+      await loadFolderHead(my);
+      if (my !== loadSeq) return;
+      const repos = await api('/api/repos');
+      if (my !== loadSeq) return;
+      S.repos = repos;
+      quick.lists.clear(); // lists of a folder opened before never show
+      const has = (n) => !!n && repos.some((r) => r.name === n);
+      fillRepos(repos);
+      if (!repos.length) { filesMsg(''); return; }
+      const last = select ? null : lastPlace();
+      const name = has(select) ? select : last && has(last.repo) ? last.repo : repos[0].name;
+      await selectRepo(name, last && last.repo === name ? last.file : '');
+    } catch (e) {
+      if (my === loadSeq) filesMsg(e.message, 'bad');
+    }
+  }
+  function fillRepos(repos) {
     const sel = $('repo');
     sel.textContent = '';
     const both = repos.some((r) => r.local) && repos.some((r) => !r.local);
@@ -262,16 +315,30 @@
         parent.appendChild(o);
       }
     }
-    if (repos.length) await selectRepo(select && repos.some((r) => r.name === select) ? select : repos[0].name);
   }
-  async function selectRepo(name) {
+  // file: open it too, if it is still in the repo's file list (restoring the last place; no branch switch).
+  async function selectRepo(name, file) {
+    const my = ++loadSeq;
     S.repo = name;
     $('repo').value = name;
     closeFile();
-    const j = await api('/api/files?repo=' + encodeURIComponent(name));
+    S.files = [];
+    filesMsg('Loading…');
+    let j;
+    try {
+      j = await api('/api/files?repo=' + encodeURIComponent(name));
+    } catch (e) {
+      if (my === loadSeq) filesMsg(e.message, 'bad');
+      return;
+    }
+    if (my !== loadSeq) return;
     S.files = j.files;
     showLocal(!!j.local);
+    filesMsg('');
     renderFiles();
+    if (file && S.files.includes(file)) await openFile(file);
+    else rememberPlace('');
+    if (my !== loadSeq) return;
     if (!S.local) await loadBranches(false);
   }
   // Local folders have no Git: no branch, no commit message, Save writes the file.
@@ -510,7 +577,9 @@
     clearThreads();
     setStatus('Loading…');
     try {
-      const j = await api('/api/file?repo=' + encodeURIComponent(S.repo) + '&path=' + encodeURIComponent(path));
+      const repo = S.repo;
+      const j = await api('/api/file?repo=' + encodeURIComponent(repo) + '&path=' + encodeURIComponent(path));
+      if (repo !== S.repo) return; // another repo was picked meanwhile
       S.path = path;
       S.version = j.version || '';
       $('path').textContent = path;
@@ -523,6 +592,7 @@
       const on = $('files').querySelector('li.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
       renderState();
+      rememberPlace(path);
     } catch (e) {
       setStatus(e.message, 'bad');
     }
@@ -1094,7 +1164,6 @@
     renderState();
     if (EMBEDDED) HOST.reload = reloadFromHost;
     if (DESKTOP) {
-      $('open-folder').hidden = false;
       $('open-folder').onclick = () => { if (confirmDiscard()) showWelcome().catch((e) => setStatus(e.message, 'bad')); };
       $('w-open').onclick = () => openFolder({});
       $('w-clone').onclick = () => { const r = $('w-clone-row'); r.hidden = !r.hidden; if (!r.hidden) $('w-clone-url').focus(); };
@@ -1108,6 +1177,8 @@
         .catch((e) => setStatus(e.message, 'bad'));
       return;
     }
+    // Browser mode: the server serves one folder for its whole run, so another folder means starting it again.
+    $('open-folder').onclick = () => setStatus('This tab shows ' + WS.root + '. To open another folder, stop the app and start it again with that folder as its first argument.');
     loadRepos()
       .then(() => { if (EMBEDDED && HOST.file) return openFile(HOST.file); })
       .catch((e) => setStatus(e.message, 'bad'));

@@ -30,7 +30,11 @@
 <div class="app">
   <aside class="side">
     <section class="git" aria-label="Repository and Git">
-      <div class="brand-row"><strong class="brand">Modern <br>MD Editor</strong><button id="open-folder" type="button" title="Open another folder" aria-label="Open another folder" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button></div>
+      <div class="brand-row"><strong class="brand">Modern <br>MD Editor</strong></div>
+      <div id="folder-row" class="folder-row" hidden>
+        <span id="folder-name" class="folder-name"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="folder-text"></span></span>
+        <button id="open-folder" type="button" title="Open another folder" aria-label="Open another folder">Change</button>
+      </div>
       <label class="lbl" for="repo">Repo or folder</label>
       <div class="inline">
         <select id="repo"></select>
@@ -61,6 +65,7 @@
         <button id="quick-btn" type="button" title="Go to file in any repo (Ctrl+P)" aria-label="Go to file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
       </div>
     </div>
+    <p id="files-msg" class="files-msg" role="status" hidden></p>
     <ul id="files" role="tree" aria-label="Files"></ul>
   </aside>
 

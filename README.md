@@ -62,7 +62,7 @@ Without the Marketplace: download `modern-md-editor.vsix` from the [latest relea
    [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-windows.exe) ·
    [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-macos) ·
    [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-linux)
-2. **Start it and point it at the folder with your projects or notes.** On Windows, double-click the file. The first time, a start screen offers **Open folder**, **Clone Git repo** (from GitHub, into a folder you choose) and your recent folders. After that the app reopens the last folder directly; the folder button next to the app name switches to another one. On Mac and Linux, see "Starting the file" below.
+2. **Start it and point it at the folder with your projects or notes.** On Windows, double-click the file. The first time, a start screen offers **Open folder**, **Clone Git repo** (from GitHub, into a folder you choose) and your recent folders. After that the app reopens the last folder directly, with the repo and file you had open last. The folder's name sits at the top of the left side; its **Change** button switches to another folder. On Mac and Linux, see "Starting the file" below.
 3. **The editor opens.** On Windows it opens in a window of its own. On Mac and Linux it opens in your browser. Pick a project on the left, then a file, and start editing. To stop the editor, close its window (Mac and Linux: the terminal it runs in).
 
 Windows may warn you the first time, because the file has no publisher signature yet. Click "More info", then "Run anyway".
