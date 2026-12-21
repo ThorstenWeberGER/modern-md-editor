@@ -1,11 +1,27 @@
+# Everything here is made again by a build or a tool, so it can be deleted any time.
+
+# Installed packages and Python's compiled files
 node_modules/
 __pycache__/
+
+# Executable (python packaging/build_exe.py)
+# build/: Nuitka's working files (generated C code, compiled parts); large, only speeds up the next build.
+# dist/: the finished app (modern-md-editor.exe on Windows). Release downloads come from GitHub Actions instead.
 build/
 dist/
+
+# Hosted preview page (python preview/build_preview.py), made from static/
 preview/dist/
+
+# VS Code plugin (node vscode/build.js, also run by npm run build / npm run package in vscode/)
+# media/ and LICENSE are copies of static/, shared/prompt.js and the root LICENSE; themes/ is generated
+# from the skins in static/app.css. Committing them would create copies that drift from the real files.
 vscode/media/
 vscode/LICENSE
-vscode/*.vsix
 vscode/themes/
+# the packaged plugin (npm run package)
+vscode/*.vsix
+
+# Git worktrees for parallel work
 .worktrees/
 .claude/worktrees/
