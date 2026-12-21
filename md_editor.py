@@ -6,7 +6,7 @@ Usage: python md_editor.py [FOLDER]                 own window (needs pywebview;
        python md_editor.py FOLDER --no-browser      local server only (tests)
 See SPEC.md for scope and rules. Python 3.8+. Standard library only, except pywebview for the window.
 """
-__version__ = "0.9.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
+__version__ = "0.10.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
 
 import argparse
 import base64
@@ -219,6 +219,38 @@ def api_files(q):
     if is_local(repo):
         return {"files": md_files(repo), "local": True}
     return {"files": tracked_md(repo), "branch": current_branch(repo), "local": False}
+
+
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+               ".webp": "image/webp", ".svg": "image/svg+xml"}
+MAX_IMAGE = 10 * 1024 * 1024
+
+
+def api_image(q):
+    """An image inside the repo or folder as a data: URL (the page shows it in <img>; svg never runs as a page there).
+    Read only. Any image file counts, committed or not, but never outside the folder or inside a hidden folder."""
+    repo = get_repo(q.get("repo", [""])[0])
+    rel = q.get("path", [""])[0]
+    if not isinstance(rel, str) or not rel or "\0" in rel:
+        raise ApiError(404, "Image not found")
+    real_repo = os.path.realpath(repo)
+    real = os.path.realpath(os.path.join(real_repo, rel))
+    if os.path.commonpath([real_repo, real]) != real_repo or real == real_repo:
+        raise ApiError(403, "Image is outside the folder")
+    if any(part.startswith(".") for part in Path(os.path.relpath(real, real_repo)).parts):
+        raise ApiError(403, "Image is in a hidden folder")
+    mime = IMAGE_TYPES.get(os.path.splitext(real)[1].lower())
+    if not mime:
+        raise ApiError(415, "Not an image file")
+    if not os.path.isfile(real):
+        raise ApiError(404, "Image not found")
+    if os.path.getsize(real) > MAX_IMAGE:
+        raise ApiError(413, "Image is larger than 10 MB")
+    with open(real, "rb") as f:
+        data = f.read(MAX_IMAGE + 1)
+    if len(data) > MAX_IMAGE:
+        raise ApiError(413, "Image is larger than 10 MB")
+    return {"url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")}
 
 
 def api_file(q):
@@ -990,7 +1022,8 @@ def api_ask(d):
     return {"text": reply, "replacement": replacement}
 
 
-GET_ROUTES = {"/api/repos": api_repos, "/api/files": api_files, "/api/file": api_file, "/api/branches": api_branches,
+GET_ROUTES = {"/api/repos": api_repos, "/api/files": api_files, "/api/file": api_file, "/api/image": api_image,
+              "/api/branches": api_branches,
               "/api/status": api_status, "/api/settings": api_settings, "/api/workspace": api_workspace}
 POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_checkout, "/api/clone": api_clone, "/api/open": api_open,
                "/api/commit": api_commit, "/api/sync": api_sync,

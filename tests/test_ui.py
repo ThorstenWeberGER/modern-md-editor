@@ -138,6 +138,14 @@ try:
     check("html file -> formatted mode, html kept as raw boxes", pg.locator("#source").is_hidden() and pg.locator("#editor .md-html").count()==2 and "keep me" in pg.locator("#editor .md-html").first.inner_text() and pg.locator("#editor .md-html-inline").count()==2 and pg.locator("#editor .md-image").count()==1, pg.locator("#editor").inner_html())
     check("html is not rendered", pg.locator("#editor div[align]").count()==0 and pg.locator("#editor kbd").count()==0 and pg.locator("#editor img:not(.ProseMirror-separator)").count()==0)
     check("no restyle notice on open", pg.locator("#notice").is_hidden(), pg.locator("#notice").inner_text())
+    # images: missing -> alt text box; once the file exists in the repo, the picture shows (Python sends a data: URL)
+    check("missing image shows its alt text", pg.locator("#editor .md-image").inner_text()=="logo" and pg.locator("#editor img.md-img").count()==0)
+    import base64 as _b64; os.makedirs(f"{ROOT}/alpha/docs/img", exist_ok=True)
+    open(f"{ROOT}/alpha/docs/img/logo.png","wb").write(_b64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
+    pg.locator("#files li",has_text="guide.md").click(); expect(pg.locator("#path")).to_have_text("docs/guide.md")
+    pg.locator("#files li",has_text="html.md").click(); expect(pg.locator("#editor img.md-img")).to_have_count(1)
+    pg.wait_for_function("()=>{const i=document.querySelector('#editor img.md-img');return i&&i.complete&&i.naturalWidth>0}", timeout=5000)
+    check("image in the repo shows as the picture", pg.locator("#editor img.md-img").get_attribute("alt")=="logo" and pg.locator("#editor img.md-img").get_attribute("src").startswith("data:image/png;base64,") and pg.locator("#editor .md-image").count()==0)
     orig=git("alpha","show","HEAD:docs/html.md")
     pg.locator("#editor p",has_text="Press").click(); pg.keyboard.press("End"); pg.keyboard.press("Enter"); pg.keyboard.type("Added line."); pg.keyboard.press("Control+s"); expect(pg.locator("#status")).to_contain_text("Saved")
     expect(pg.locator("#sc-files li")).to_have_count(1); pg.click("#sc-commit"); expect(pg.locator("#git-status")).to_contain_text("Committed")
@@ -324,9 +332,9 @@ try:
     expect(pg.locator(".thread.on .msg.from-claude:not(.thinking)")).to_have_count(1)
     check("personal off is sent", len(asks)>n and asks[-1].get("personal") is False, asks[-1:])
     pg.screenshot(path=os.path.join(os.environ.get("TMPDIR","/tmp"),"mde_skin.png"))
-    other=[e for e in errs if "status of 400" not in e and "status of 409" not in e]
-    check("no console/page errors (intended: one 400 for the refused clone URL, one 409 for the outside change)",
-          not other and sum("status of 400" in e for e in errs)==1 and sum("status of 409" in e for e in errs)==1, errs)
+    other=[e for e in errs if "status of 400" not in e and "status of 409" not in e and "status of 404" not in e]
+    check("no console/page errors (intended: one 400 for the refused clone URL, one 409 for the outside change, one 404 for the missing image)",
+          not other and sum("status of 400" in e for e in errs)==1 and sum("status of 409" in e for e in errs)==1 and sum("status of 404" in e for e in errs)==1, errs)
     # a saved place that no longer exists falls back: the repo without the file, or the first repo
     pg.evaluate("()=>localStorage.setItem('mde.last:'+%r, JSON.stringify({repo:'beta',file:'gone.md'}))" % ROOT)
     pg.reload(); expect(pg.locator("#files li").first).to_have_text("beta.md")

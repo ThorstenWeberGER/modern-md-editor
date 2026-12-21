@@ -1,4 +1,4 @@
-import hashlib, json, os, shutil, subprocess, sys, time, urllib.request, urllib.error, re, http.client
+import hashlib, json, os, shutil, subprocess, sys, time, urllib.parse, urllib.request, urllib.error, re, http.client
 
 ROOT = "/tmp/mdtest/work"
 env = {**os.environ, "PATH": "/tmp/mdtest/bin:" + os.environ["PATH"],
@@ -38,6 +38,28 @@ try:
     s, j = call("/api/files?repo=alpha"); check("only tracked md", j.get("files") == ["README.md", "docs/guide.md", "docs/html.md"], j)
     s, j = call("/api/file?repo=alpha&path=docs/guide.md"); check("crlf normalised to lf", "\r" not in j["content"] and j["content"].startswith("# Guide\n"), j)
     s, j = call("/api/file?repo=alpha&path=README.md"); check("front matter kept in content", j["content"].startswith("---\ntitle: Hello"), j)
+    # images: any image file inside the repo or folder comes back as a data: URL; everything else is refused
+    import base64 as _b64
+    PNG = _b64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")
+    os.makedirs(f"{ROOT}/alpha/docs/img", exist_ok=True); open(f"{ROOT}/alpha/docs/img/logo.png", "wb").write(PNG)
+    os.makedirs(f"{ROOT}/alpha/.hidden", exist_ok=True); open(f"{ROOT}/alpha/.hidden/x.png", "wb").write(PNG)
+    open(f"{ROOT}/notes/sub/pic.gif", "wb").write(b"GIF89a")
+    open("/tmp/mdtest/outside.png", "wb").write(PNG)
+    if os.path.lexists(f"{ROOT}/alpha/docs/link.png"): os.remove(f"{ROOT}/alpha/docs/link.png")
+    os.symlink("/tmp/mdtest/outside.png", f"{ROOT}/alpha/docs/link.png")
+    with open(f"{ROOT}/alpha/docs/img/big.png", "wb") as fh: fh.truncate(10 * 1024 * 1024 + 1)
+    s, j = call("/api/image?repo=alpha&path=docs/img/logo.png")
+    check("image: untracked png in the repo comes back as a data: URL", s == 200 and j.get("url") == "data:image/png;base64," + _b64.b64encode(PNG).decode(), (s, str(j)[:80]))
+    s, j = call("/api/image?repo=notes&path=sub/pic.gif"); check("image: local folder, gif type", s == 200 and j.get("url", "").startswith("data:image/gif;base64,"), (s, str(j)[:80]))
+    for path, code, why in [("../beta/beta.md", 403, "outside the repo"), ("docs/../../outside.png", 403, "dot-dot out"), ("/tmp/mdtest/outside.png", 403, "absolute path"),
+                            ("docs/link.png", 403, "link leading out"), (".hidden/x.png", 403, "hidden folder"), (".git/HEAD", 403, "the .git folder"),
+                            ("README.md", 415, "markdown file"), ("notes.txt", 415, "text file"), ("docs/img/nope.png", 404, "missing file"),
+                            ("docs/img/big.png", 413, "over 10 MB"), ("", 404, "empty path")]:
+        s, j = call("/api/image?repo=alpha&path=" + urllib.parse.quote(path)); check(f"image refused: {why}", s == code and "url" not in j, (path, s, j))
+    wrong_tok = "x" * 8; s, j = call("/api/image?repo=alpha&path=docs/img/logo.png", None, wrong_tok); check("image: bad token refused", s in (401, 403) and "url" not in j, s)
+    s, j = call("/api/image?repo=nope&path=x.png"); check("image: unknown repo refused", s == 404, s)
+    for p in (f"{ROOT}/alpha/docs/img/big.png", f"{ROOT}/alpha/docs/link.png", f"{ROOT}/alpha/.hidden/x.png"): os.remove(p)
+    os.rmdir(f"{ROOT}/alpha/.hidden")
     s, j = call("/api/repos", None, "bad"); check("bad token refused", s == 403)
     s, j = call("/api/repos", None, ""); check("no token refused", s == 403)
     s, j = call("/api/repos", host="evil.example.com"); check("foreign Host refused", s == 403)

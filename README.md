@@ -90,7 +90,7 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 - **Find files like in VS Code.** The files on the left show as a folder tree you can open and close. Type in the filter to see all matching files at once. Press Ctrl+P (or the magnifier next to the filter) to jump to any file in any of your projects by typing part of its name.
 - **Edit like in a document.** Headings, lists and tables look the way they will on GitHub. Select text to get a toolbar. Type `/` on an empty line to add a heading, list or table.
 - **HTML stays as it is.** Files with HTML, such as `<details>` or `<!-- comments -->`, open in the document view too. The HTML shows as a grey box with its plain text and is saved exactly as written. Edit it with the Markdown button.
-- **See your images in VS Code.** The VS Code plugin shows pictures stored in your project, such as `![Screenshot](docs/shot.png)`. The app shows their description instead.
+- **See your images.** Pictures stored in your project, such as `![Screenshot](docs/shot.png)`, show in the document, in the app and in VS Code. Pictures from the web show their description instead, because the app makes no requests to the internet.
 - **Ask Claude about any passage.** Select text and click Ask Claude. Claude explains, asks back, or offers options. Say "use B" and it rewrites the passage.
 - **See every change and undo it.** Claude's changes are highlighted, removed words struck out and new words marked. One click undoes them.
 - **Edit files that are not on GitHub.** Folders without Git appear under "Local folders". Save writes the file on your computer. If another program changed the file in the meantime, the editor stops and tells you, so nothing gets lost.

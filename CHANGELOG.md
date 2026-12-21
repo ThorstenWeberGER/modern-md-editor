@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release is a pre-release: things may still change between minor versions.
 
+## 0.10.0 (2026-12-21)
+
+- **Images show as pictures in the app too:** `![Screenshot](docs/shot.png)` now shows the picture in the Windows app, the local app and browser mode, as it already did in the VS Code plugin. Paths work relative to the file and, with a leading `/`, from the repo or folder root. Any image in the repo shows, committed or not. Python checks every path and sends the picture; images outside the folder, in hidden folders such as `.git`, over 10 MB, and images from the web (the app makes no requests to the internet) keep showing their description.
+
 ## 0.9.0 (2026-12-21)
 
 - **Save and Commit are separate, like VS Code:** Save (Ctrl+S) writes the file only, in Git repos too, and refuses if the file changed on disk since you opened it (before, Save in a repo could overwrite such a change). A new **Source Control** panel below the files shows the branch, commits ahead and behind (↑ ↓) and the changed files with checkboxes. **Commit** commits only the checked files, on the current or a new branch. **Publish / Push / Pull** push only the current branch under its own name, never forced, and pull only by fast-forward; a branch that has both new local and new remote commits shows **Diverged** and is left to git. Git messages stay until you close them, and the note on main/master says why it is yellow.

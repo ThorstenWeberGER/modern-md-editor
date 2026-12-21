@@ -54,6 +54,30 @@
   }
 
   // ---- helpers
+  // Images in the desktop window and browser mode: a src relative to the open file (or with a leading / to the repo
+  // root) becomes a repo path; Python checks it and sends a data: URL. Web addresses and paths leaving the repo: none.
+  const imageCache = new Map();
+  function imagePath(src) {
+    src = (src || '').trim().replace(/[?#].*$/, '');
+    if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//') || src.includes('\\')) return null;
+    try { src = decodeURI(src); } catch (e) { return null; }
+    const parts = src.startsWith('/') ? [] : (S.path || '').split('/').slice(0, -1);
+    for (const p of src.split('/')) {
+      if (!p || p === '.') continue;
+      if (p === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(p);
+    }
+    return parts.length ? parts.join('/') : null;
+  }
+  function serverImageUrl(src) {
+    const path = imagePath(src);
+    if (!path || !S.repo) return null;
+    const key = S.repo + '\n' + path;
+    if (!imageCache.has(key)) {
+      imageCache.set(key, api('/api/image?repo=' + encodeURIComponent(S.repo) + '&path=' + encodeURIComponent(path))
+        .then((j) => j.url || null, () => null));
+    }
+    return imageCache.get(key);
+  }
   function splitFrontMatter(text) {
     const m = text.match(FM_RE);
     return m ? [m[0], text.slice(m[0].length)] : ['', text];
@@ -587,6 +611,7 @@
     if (path === S.path) return;
     if (!confirmDiscard()) return;
     clearThreads();
+    imageCache.clear(); // pictures may have changed on disk since
     setStatus('Loading…');
     try {
       const repo = S.repo;
@@ -1272,7 +1297,7 @@
       onBlur: () => setTimeout(() => { if (!insideFloating(document.activeElement)) hideBubble(); }, 0),
       onSlash, onSlashKey,
       onAnchorClick: (id) => { if (thread(id) && S.active !== id) activate(id, false); },
-      imageUrl: HOST && HOST.imageUrl ? HOST.imageUrl : null, // only the VS Code plugin shows images
+      imageUrl: HOST && HOST.imageUrl ? HOST.imageUrl : serverImageUrl, // the plugin loads images itself
     });
     $('source').addEventListener('input', () => { shiftMdAnchors(); scheduleDirty(); });
     $('repo').onchange = async (e) => {

@@ -133,7 +133,8 @@ const HtmlInline = Node.create({
     return { markdown: { serialize(state, node) { state.text(node.attrs.html, false) }, parse: {} } }
   },
 })
-// Images keep their markdown src. A host may show them (opts.imageUrl turns a src into a loadable URL, or null);
+// Images keep their markdown src. A host may show them (opts.imageUrl turns a src into a loadable URL, a Promise of one,
+// or null);
 // otherwise, and when the file does not load, the alt text shows. Copy and paste carry the original src.
 function makeImage(imageUrl) {
   const altBox = (node) => {
@@ -167,14 +168,22 @@ function makeImage(imageUrl) {
         if (!url) return { dom: altBox(node), ignoreMutation: () => true }
         const dom = document.createElement('span')
         dom.className = 'md-img-wrap'
-        const img = document.createElement('img')
-        img.className = 'md-img'
-        img.alt = node.attrs.alt || ''
-        img.title = node.attrs.title || node.attrs.alt || node.attrs.src
-        img.draggable = false
-        img.addEventListener('error', () => dom.replaceChildren(altBox(node)))
-        img.src = url
-        dom.appendChild(img)
+        const show = (u) => {
+          if (!u) return dom.replaceChildren(altBox(node))
+          const img = document.createElement('img')
+          img.className = 'md-img'
+          img.alt = node.attrs.alt || ''
+          img.title = node.attrs.title || node.attrs.alt || node.attrs.src
+          img.draggable = false
+          img.addEventListener('error', () => dom.replaceChildren(altBox(node)))
+          img.src = u
+          dom.replaceChildren(img)
+        }
+        // A host may answer later (a Promise, e.g. a data: URL from Python): the alt text shows until then.
+        if (typeof url.then === 'function') {
+          dom.appendChild(altBox(node))
+          url.then(show, () => show(null))
+        } else show(url)
         return { dom, ignoreMutation: () => true }
       }
     },
