@@ -437,3 +437,28 @@ html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
 .git-only[hidden] { display: none; }
 .local-note { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
 html[data-skin="git"] .git .local-note { color: #c7ccff; }
+
+/* ---- Source Control (Git repos): below the file list, collapses to one line when there is nothing to do */
+#fetch { gap: 6px; }
+.branch-warn { margin: 0; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); font-size: 12.5px; line-height: 1.35; }
+html[data-skin="git"] .git .branch-warn { color: #141a33; background: #fff4d6; border-color: #ffc34d; }
+.sc { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--line); max-height: 45%; min-height: 0; }
+.sc[hidden] { display: none; }
+.sc-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.sc-head .lbl { flex: none; }
+.sc-branch { font: 12px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sc-counts { font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; }
+#sc-sync { margin-left: auto; padding: 4px 10px; font-size: 12.5px; }
+.sc-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.sc-body[hidden] { display: none; }
+.sc-files { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; max-height: 9.5em; }
+.sc-files li { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; }
+.sc-files li:hover { background: var(--hover); }
+.sc-files label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; cursor: pointer; }
+.sc-path { font: 12.5px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sc-state { flex: none; font: 600 11px var(--mono); color: var(--ink-soft); }
+#sc-commit { font-weight: 600; }
+.git-status { display: flex; align-items: flex-start; gap: 6px; }
+.git-status[hidden] { display: none; }
+.git-status span { flex: 1; min-width: 0; }
+#git-status-x { flex: none; padding: 0 6px; border-color: transparent; background: transparent; color: inherit; line-height: 1.3; }

@@ -137,8 +137,13 @@
     const risky = !branch || branch === 'main' || branch === 'master';
     sel.className = risky ? 'warn' : '';
     $('newbranch').placeholder = risky
-      ? (branch ? 'New branch (advised on ' + branch + ')' : 'New branch (needed to save)')
+      ? (branch ? 'New branch (advised on ' + branch + ')' : 'New branch (needed to commit)')
       : 'New branch (optional)';
+    const w = $('branch-warn');
+    w.hidden = !risky;
+    w.textContent = !risky ? '' : branch
+      ? 'Commits on ' + branch + ' go straight to the shared branch. Enter a new branch in Source Control to keep them apart.'
+      : 'Detached HEAD: commits need a new branch (Source Control).';
   }
   async function loadBranches(fetchFirst) {
     if (!S.repo) return;
@@ -160,11 +165,16 @@
         sel.appendChild(g2);
       }
       renderBranch(j.current);
-      if (j.fetch_error) setStatus('Fetch failed: ' + j.fetch_error, 'bad');
-      else if (fetchFirst) setStatus('Branch list updated from GitHub.', 'ok');
+      if (j.fetch_error) gitStatus('Fetch failed: ' + j.fetch_error, 'bad');
+      else if (fetchFirst) gitStatus('Branch list and ↑↓ counts updated from GitHub.', 'ok');
     } catch (e) {
-      setStatus(e.message, 'bad');
+      if (fetchFirst) gitStatus(e.message, 'bad'); else setStatus(e.message, 'bad');
     }
+  }
+  async function fetchRemote() {
+    $('fetch').disabled = true;
+    gitStatus('Fetching from GitHub…');
+    try { await loadBranches(true); await loadStatus(); } finally { $('fetch').disabled = false; }
   }
   async function switchBranch(name) {
     if (name === S.branch) return;
@@ -176,10 +186,11 @@
       S.files = f.files;
       renderFiles();
       await loadBranches(false);
-      setStatus('Switched to ' + r.branch + '.', 'ok');
+      await loadStatus();
+      gitStatus('Switched to ' + r.branch + '.', 'ok');
     } catch (e) {
       renderBranch(S.branch);
-      setStatus(e.message, 'bad');
+      gitStatus(e.message, 'bad');
     }
   }
   async function cloneRepo() {
@@ -266,18 +277,19 @@
     S.repo = name;
     $('repo').value = name;
     closeFile();
+    gitStatus(''); SC.status = null; SC.unchecked.clear();
     const j = await api('/api/files?repo=' + encodeURIComponent(name));
     S.files = j.files;
     showLocal(!!j.local);
     renderFiles();
-    if (!S.local) await loadBranches(false);
+    if (!S.local) { await loadBranches(false); await loadStatus(); }
   }
   // Local folders have no Git: no branch, no commit message, Save writes the file.
   function showLocal(local) {
     S.local = local;
     $('git-only').hidden = local;
     $('local-note').hidden = !local;
-    $('save').textContent = local ? 'Save' : 'Save and push';
+    if (local) $('sc').hidden = true;
   }
   function renderFiles() {
     const q = $('filter').value.trim().toLowerCase();
@@ -350,7 +362,7 @@
     if (hadThreads) showNotice('The file changed outside this editor, so the Claude threads were closed.');
   }
 
-  // ---- save
+  // ---- save: writes the file only (in repos too). Commit and push live in Source Control.
   async function save() {
     clearTimeout(dirtyTimer);
     checkDirty();
@@ -358,34 +370,171 @@
     S.busy = true; renderState(); setStatus('Saving…');
     const content = fullText();
     try {
-      const r = await api('/api/save', {
-        repo: S.repo, path: S.path, content, version: S.version,
-        message: $('message').value, new_branch: $('newbranch').value,
-      });
-      if (r.local) {
-        setStatus(r.saved ? 'Saved.' : r.message, r.saved ? 'ok' : '');
-        if (r.version) S.version = r.version;
-        S.baseline = content;
-        checkDirty();
-        return;
-      }
-      if (!r.committed) {
-        setStatus(r.message, '');
-      } else if (r.pushed) {
-        setStatus('Committed ' + r.sha + ' and pushed to ' + r.branch + '.', 'ok');
-      } else {
-        setStatus('Committed ' + r.sha + ' on ' + r.branch + ', but the push failed: ' + r.push_error, 'bad');
-      }
+      const r = await api('/api/save', { repo: S.repo, path: S.path, content, version: S.version });
+      if (r.version) S.version = r.version;
       S.baseline = content;
-      $('message').value = ''; $('newbranch').value = '';
-      renderBranch(r.branch);
-      await loadBranches(false);
       checkDirty();
+      setStatus(r.saved ? (r.local ? 'Saved.' : 'Saved. Not committed yet: see Source Control.') : r.message, r.saved ? 'ok' : '');
+      if (!r.local) await loadStatus();
     } catch (e) {
       setStatus(e.message, 'bad');
     } finally {
       S.busy = false; renderState();
     }
+  }
+
+  // ---- Source Control (Git repos, not inside VS Code): changed files, commit, sync with GitHub
+  const SC = { status: null, unchecked: new Set(), busy: false, seq: 0 }; // seq: newest answer wins
+  // Messages from git actions stay until dismissed or replaced by the next git action.
+  function gitStatus(msg, kind) {
+    if (EMBEDDED) return;
+    const el = $('git-status');
+    $('git-status-text').textContent = msg || '';
+    el.className = 'status git-status' + (kind ? ' ' + kind : '');
+    el.hidden = !msg;
+  }
+  async function loadStatus() {
+    if (EMBEDDED || S.local || !S.repo) { $('sc').hidden = true; return; }
+    const repo = S.repo, seq = ++SC.seq;
+    try {
+      const st = await api('/api/status?repo=' + encodeURIComponent(repo));
+      if (repo !== S.repo || seq !== SC.seq) return;
+      if (SC.status && JSON.stringify(st) === JSON.stringify(SC.status) && !$('sc').hidden) return;
+      SC.status = st;
+    } catch (e) { gitStatus(e.message, 'bad'); return; }
+    renderSC();
+  }
+  function syncAction(st) {
+    if (!st.branch) return null;
+    if (!st.upstream) return { label: 'Publish', title: 'Push ' + st.branch + ' to GitHub for the first time. Pushes this branch only.' };
+    if (st.ahead && st.behind) return { label: 'Sync', title: 'Your branch and GitHub\'s both have new commits. The app does not merge: Sync explains what to do.' };
+    if (st.behind) return { label: 'Pull', title: 'Get ' + st.behind + ' new commit(s) from GitHub (fast-forward only, never a merge).' };
+    if (st.ahead) return { label: 'Push', title: 'Push ' + st.ahead + ' commit(s) on ' + st.branch + ' to GitHub. Pushes this branch only, never forced.' };
+    return null;
+  }
+  function renderSC() {
+    const st = SC.status;
+    if (!st || S.local || EMBEDDED) { $('sc').hidden = true; return; }
+    $('sc').hidden = false;
+    const paths = st.changes.map((c) => c.path);
+    for (const p of [...SC.unchecked]) if (!paths.includes(p)) SC.unchecked.delete(p);
+    $('sc-branch').textContent = st.branch || '(detached HEAD)';
+    const counts = $('sc-counts');
+    if (!st.branch) { counts.textContent = ''; counts.title = ''; }
+    else if (!st.upstream) { counts.textContent = 'not on GitHub'; counts.title = 'This branch has no copy on GitHub yet.'; }
+    else if (!st.ahead && !st.behind) { counts.textContent = '✓'; counts.title = 'Level with ' + st.upstream + ' (as of the last fetch).'; }
+    else {
+      counts.textContent = (st.ahead ? '↑' + st.ahead : '') + (st.ahead && st.behind ? ' ' : '') + (st.behind ? '↓' + st.behind : '');
+      counts.title = st.ahead + ' commit(s) to push, ' + st.behind + ' to pull (' + st.upstream + ', as of the last fetch).';
+    }
+    const act = syncAction(st);
+    const sync = $('sc-sync');
+    sync.hidden = !act;
+    if (act) { sync.textContent = act.label; sync.title = act.title; }
+    sync.disabled = SC.busy;
+    $('sc').classList.toggle('collapsed', !paths.length && !act);
+    $('sc-body').hidden = !paths.length;
+    const ul = $('sc-files');
+    ul.textContent = '';
+    for (const c of st.changes) {
+      const li = document.createElement('li');
+      const lab = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox'; box.checked = !SC.unchecked.has(c.path); box.disabled = SC.busy;
+      box.setAttribute('aria-label', 'Commit ' + c.path);
+      box.onchange = () => { if (box.checked) SC.unchecked.delete(c.path); else SC.unchecked.add(c.path); renderCommit(); };
+      const name = document.createElement('span');
+      name.className = 'sc-path'; name.textContent = c.path; name.title = c.path;
+      const tag = document.createElement('span');
+      tag.className = 'sc-state'; tag.textContent = c.state;
+      tag.title = { M: 'Changed', A: 'Added', D: 'Deleted', R: 'Renamed' }[c.state] || c.state;
+      lab.append(box, name);
+      li.append(lab, tag);
+      ul.appendChild(li);
+    }
+    renderCommit();
+  }
+  function scChecked() {
+    return SC.status ? SC.status.changes.map((c) => c.path).filter((p) => !SC.unchecked.has(p)) : [];
+  }
+  function renderCommit() {
+    const n = scChecked().length;
+    const b = $('sc-commit');
+    b.disabled = SC.busy || !n;
+    b.textContent = n > 1 ? 'Commit ' + n + ' files' : 'Commit';
+  }
+  function scBusy(on) {
+    SC.busy = on;
+    renderSC();
+  }
+  async function commit() {
+    if (SC.busy || !SC.status) return;
+    if (S.dirty && S.path) {
+      if (!confirm('The open file has unsaved changes. Save it, then commit?')) return;
+      await save();
+      if (S.dirty) return; // the save was refused; its message shows
+      await loadStatus();
+    }
+    const paths = scChecked();
+    if (!paths.length) return;
+    scBusy(true); gitStatus('Committing…');
+    try {
+      const r = await api('/api/commit', { repo: S.repo, paths, message: $('message').value, new_branch: $('newbranch').value });
+      $('message').value = ''; $('newbranch').value = '';
+      SC.seq++; SC.status = r.status; SC.unchecked.clear();
+      if (r.branch !== S.branch) await loadBranches(false);
+      const next = r.status.upstream ? 'Push when you are ready.' : 'Publish the branch to put it on GitHub.';
+      gitStatus('Committed ' + r.sha + ' on ' + r.branch + ' (' + r.count + ' file' + (r.count > 1 ? 's' : '') + '). ' + next, 'ok');
+    } catch (e) {
+      gitStatus(e.message, 'bad');
+      await loadBranches(false); // a failed commit may have left a new branch checked out
+      SC.status = null;
+      await loadStatus();
+    } finally {
+      scBusy(false);
+    }
+  }
+  async function sync() {
+    if (SC.busy || !SC.status) return;
+    const act = syncAction(SC.status);
+    if (!act) return;
+    scBusy(true); gitStatus(act.label === 'Pull' ? 'Pulling from GitHub…' : act.label === 'Publish' ? 'Publishing…' : 'Syncing with GitHub…');
+    try {
+      const r = await api('/api/sync', { repo: S.repo });
+      SC.seq++; SC.status = r.status;
+      await loadBranches(false);
+      const parts = [];
+      if (r.pulled) parts.push('Pulled ' + r.pulled + ' commit' + (r.pulled > 1 ? 's' : '') + ' into ' + r.branch + '.');
+      if (r.pushed) parts.push('Pushed ' + r.branch + ' to GitHub.');
+      if (r.push_error) {
+        gitStatus(parts.concat('Push failed: your commits stay on this computer (' + (r.status.ahead || 'not yet published') + ' to push), on branch ' + r.branch + '. ' + r.push_error).join(' '), 'bad');
+      } else {
+        gitStatus(parts.join(' ') || r.branch + ' is up to date with GitHub.', 'ok');
+      }
+      if (r.pulled) await reloadAfterPull();
+    } catch (e) {
+      gitStatus(e.message, 'bad');
+      SC.status = null;
+      await loadStatus();
+    } finally {
+      scBusy(false);
+    }
+  }
+  // A pull may change files on disk: refresh the list and the open file (unless it has unsaved changes).
+  async function reloadAfterPull() {
+    const f = await api('/api/files?repo=' + encodeURIComponent(S.repo));
+    S.files = f.files;
+    renderFiles();
+    if (!S.path) return;
+    if (S.dirty) { showNotice('Files changed on disk after the pull. Save may be refused for this file; copy your text first.'); return; }
+    const p = S.path;
+    if (!S.files.includes(p)) { closeFile(); return; }
+    const j = await api('/api/file?repo=' + encodeURIComponent(S.repo) + '&path=' + encodeURIComponent(p));
+    if (j.version === S.version) return;
+    clearThreads();
+    S.version = j.version || '';
+    showContent(j.content);
+    renderState();
   }
 
   // ---- floating selection toolbar
@@ -857,7 +1006,12 @@
     };
     $('filter').oninput = renderFiles;
     $('branch').onchange = (e) => switchBranch(e.target.value);
-    $('fetch').onclick = () => loadBranches(true);
+    $('fetch').onclick = fetchRemote;
+    $('sc-commit').onclick = commit;
+    $('sc-sync').onclick = sync;
+    $('message').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') commit(); });
+    $('git-status-x').onclick = () => gitStatus('');
+    addEventListener('focus', () => { if (!SC.busy && SC.status) loadStatus(); }); // files may have changed in another program
     $('add-repo').onclick = () => { const r = $('add-row'); r.hidden = !r.hidden; if (!r.hidden) $('clone-url').focus(); };
     $('clone-go').onclick = cloneRepo;
     $('clone-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') cloneRepo(); });

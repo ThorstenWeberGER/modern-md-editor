@@ -49,6 +49,10 @@ This file has HTML and a comment, so it opens in Markdown mode.
 `,
   };
   const BR = { current: 'main', local: ['main', 'docs/handbook-cleanup'], remote_only: ['feature/new-faq'] };
+  // Source Control without git: saved files count as changed, commits and pushes only move counters.
+  const SC = { changed: new Set(), ahead: 0, published: new Set(['main', 'docs/handbook-cleanup', 'feature/new-faq']) };
+  const status = () => ({ branch: BR.current, upstream: SC.published.has(BR.current) ? 'origin/' + BR.current : null,
+    ahead: SC.ahead, behind: 0, changes: [...SC.changed].sort().map((path) => ({ path, state: 'M' })) });
   window.confirm = () => true; // dialogs are blocked in this frame
 
   const { buildPrompt, splitReply } = window.MDEPrompt;
@@ -61,8 +65,9 @@ This file has HTML and a comment, so it opens in Markdown mode.
     if (name === 'checkout') {
       const b = body.branch;
       if (!BR.local.includes(b) && !BR.remote_only.includes(b)) throw new Error('Unknown branch');
+      if (SC.changed.size) throw new Error('This repo has uncommitted changes. Commit them in Source Control first; switching branches would carry or overwrite them.');
       if (BR.remote_only.includes(b)) { BR.remote_only = BR.remote_only.filter((x) => x !== b); BR.local.push(b); }
-      BR.current = b;
+      BR.current = b; SC.ahead = 0;
       return { branch: b };
     }
     if (name === 'clone') throw new Error('Preview only: cloning works in the local version.');
@@ -73,7 +78,30 @@ This file has HTML and a comment, so it opens in Markdown mode.
       return { content: c, branch: BR.current };
     }
     if (name === 'settings') return { preview: true };
-    if (name === 'save') throw new Error('Preview only: saving to GitHub works in the local version.');
+    if (name === 'save') {
+      const path = body.path;
+      if (FILES[path] === undefined) throw new Error('Unknown sample file');
+      const text = body.content.endsWith('\n') ? body.content : body.content + '\n';
+      if (text === FILES[path]) return { saved: false, message: 'No changes to save', local: false };
+      FILES[path] = text; SC.changed.add(path); // kept in this tab only
+      return { saved: true, local: false };
+    }
+    if (name === 'status') return status();
+    if (name === 'commit') {
+      const paths = (body.paths || []).filter((p) => SC.changed.has(p));
+      if (!paths.length) throw new Error('Pick at least one file to commit');
+      const nb = (body.new_branch || '').trim();
+      if (nb && nb !== BR.current) {
+        if (BR.local.includes(nb) || BR.remote_only.includes(nb)) throw new Error(`Branch '${nb}' already exists. Switch to it first, or pick a new name.`);
+        BR.local.push(nb); BR.current = nb; SC.ahead = 0;
+      }
+      paths.forEach((p) => SC.changed.delete(p)); SC.ahead++;
+      return { committed: true, sha: 'preview', branch: BR.current, count: paths.length, status: status() };
+    }
+    if (name === 'sync') { // preview: nothing leaves this tab
+      SC.published.add(BR.current); SC.ahead = 0;
+      return { branch: BR.current, pulled: 0, pushed: true, status: status() };
+    }
     if (name === 'ask') {
       const msgs = Array.isArray(body.messages) ? body.messages : [];
       if (!msgs.length || msgs[msgs.length - 1].role !== 'user' || !msgs[msgs.length - 1].text.trim()) throw new Error('Write a message first');

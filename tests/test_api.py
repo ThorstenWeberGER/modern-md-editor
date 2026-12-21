@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, time, urllib.request, urllib.error, re, http.client
+import hashlib, json, os, shutil, subprocess, sys, time, urllib.request, urllib.error, re, http.client
 
 ROOT = "/tmp/mdtest/work"
 env = {**os.environ, "PATH": "/tmp/mdtest/bin:" + os.environ["PATH"],
@@ -93,33 +93,99 @@ try:
     check("failed clone leaves no folder", not os.path.exists(f"{ROOT}/missing-repo"))
     check("ssh form accepted by validator", call("/api/clone", {"url": "git@github.com:o/nope"})[0] == 400)  # fails at git, not at validation
 
-    # save: new branch, CRLF kept, front matter text untouched, pushed
-    s, j = call("/api/file?repo=alpha&path=docs/guide.md")
+    # save writes the file only, in repos too; Source Control commits the checked files; sync pulls (ff only) and pushes
+    A = f"{ROOT}/alpha"; GUIDE = A + "/docs/guide.md"; BARE = "/tmp/mdtest/remotes/alpha.git"
+    raw = lambda f: open(f, "rb").read()
+    bare = lambda *a: subprocess.run(["git", "--git-dir", BARE, *a], capture_output=True, env=env).stdout
+    open(A + "/tracked.txt", "w").write("t\n"); git(A, "add", "tracked.txt"); git(A, "commit", "-qm", "txt"); git(A, "push", "-q", "origin", "main")
+    head0 = git(A, "rev-parse", "HEAD")
+    s, j = call("/api/file?repo=alpha&path=docs/guide.md"); ver = j["version"]
     new = j["content"].replace("Second paragraph.", "Edited paragraph.")
-    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new, "message": "Edit guide", "new_branch": "edit/guide"})
-    check("save committed and pushed", s == 200 and j.get("committed") and j.get("pushed") and j["branch"] == "edit/guide", (s, j))
-    check("local branch is edit/guide", git(f"{ROOT}/alpha", "rev-parse", "--abbrev-ref", "HEAD") == "edit/guide")
-    remote = subprocess.run(["git", "--git-dir", "/tmp/mdtest/remotes/alpha.git", "show", "edit/guide:docs/guide.md"], capture_output=True, env=env).stdout
-    check("remote has CRLF + edit", b"Edited paragraph.\r\n" in remote and b"\r\n\r\n" in remote and b"Second" not in remote, remote)
-    check("commit message used", git(f"{ROOT}/alpha", "log", "-1", "--format=%s") == "Edit guide")
-    check("only that file committed", git(f"{ROOT}/alpha", "show", "--stat", "--format=", "HEAD").count("|") == 1)
-    check("untracked file untouched", open(f"{ROOT}/alpha/untracked.md").read() == "untracked\n")
-    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new})
-    check("unchanged save is a no-op", s == 200 and j.get("committed") is False, j)
-    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new + "x", "new_branch": "main"})
-    check("existing branch name refused", s == 400 and "already exists" in j.get("error", ""), (s, j))
-    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new + "x", "new_branch": "bad name..x"})
-    check("invalid branch name refused", s == 400, (s, j))
-    check("refused saves left file alone", open(f"{ROOT}/alpha/docs/guide.md", "rb").read().endswith(b"Edited paragraph.\r\n"))
+    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new, "version": ver})
+    check("repo save writes the file only: no commit, CRLF kept", s == 200 and j.get("saved") is True and j.get("local") is False
+          and git(A, "rev-parse", "HEAD") == head0 and raw(GUIDE) == b"# Guide\r\n\r\nWindows line endings.\r\n\r\nEdited paragraph.\r\n", (s, j, raw(GUIDE)))
+    check("repo save returns the new version", j.get("version") == hashlib.sha256(raw(GUIDE)).hexdigest(), j)
+    gver = j.get("version")
+    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new + "Stale.\n", "version": ver})
+    check("repo save refused (409) when the file changed since it was opened", s == 409 and b"Stale" not in raw(GUIDE), (s, j))
+    s, j = call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": new, "version": gver})
+    check("unchanged save is a no-op", s == 200 and j.get("saved") is False, j)
     s, j = call("/api/save", {"repo": "alpha", "path": "untracked.md", "content": "x"}); check("save to untracked path refused", s == 404)
-    # commit on current branch without new branch
-    s, j = call("/api/save", {"repo": "alpha", "path": "README.md", "content": "---\ntitle: Hello\ntags: [a]\n---\n# Alpha readme\n\nChanged.\n"})
-    check("save on current branch, default message", s == 200 and j["committed"] and j["branch"] == "edit/guide" and git(f"{ROOT}/alpha", "log", "-1", "--format=%s") == "Update README.md", (s, j))
-    # push failure keeps the commit
-    subprocess.run(["git", "-C", f"{ROOT}/beta", "remote", "set-url", "origin", "/nonexistent/x.git"], env=env)
-    s, j = call("/api/save", {"repo": "beta", "path": "beta.md", "content": "# Beta\n\nChanged.\n", "new_branch": "x"})
-    check("push failure reported, commit kept", s == 200 and j["committed"] and j["pushed"] is False and j.get("push_error"), (s, j))
+    check("refused saves left the file alone", raw(GUIDE).endswith(b"Edited paragraph.\r\n"))
+    s, j = call("/api/file?repo=alpha&path=README.md")
+    call("/api/save", {"repo": "alpha", "path": "README.md", "content": j["content"] + "\nMore.\n", "version": j["version"]})
+    open(A + "/tracked.txt", "a").write("changed\n")
+    s, st = call("/api/status?repo=alpha")
+    check("status: branch, upstream, counts, only changed files from the list", s == 200 and st == {"branch": "main", "upstream": "origin/main", "ahead": 0, "behind": 0,
+          "changes": [{"path": "README.md", "state": "M"}, {"path": "docs/guide.md", "state": "M"}]}, st)
+    s, j = call("/api/status?repo=notes"); check("no status for a local folder", s == 400, (s, j))
+    for bad, code in ((["tracked.txt"], 404), (["untracked.md"], 404), (["../beta/beta.md"], 404), (["docs/../README.md"], 404),
+                      ([], 400), ("README.md", 400), ([1], 400), (["README.md", "/etc/passwd"], 404)):
+        s, j = call("/api/commit", {"repo": "alpha", "paths": bad}); check(f"commit refused: {bad!r}", s == code, (s, j))
+    s, j = call("/api/commit", {"repo": "notes", "paths": ["plan.md"]}); check("no commit in a local folder", s == 400, (s, j))
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "new_branch": "feature/local"})
+    check("commit: existing branch name refused", s == 400 and "already exists" in j.get("error", ""), (s, j))
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "new_branch": "bad name..x"}); check("commit: invalid branch name refused", s == 400, (s, j))
+    check("refused commits changed nothing", git(A, "rev-parse", "HEAD") == head0 and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "main")
+    # a commit that fails after the new branch exists says where the user is
+    hook = A + "/.git/hooks/pre-commit"; open(hook, "w").write("#!/bin/sh\necho hook says no >&2\nexit 1\n"); os.chmod(hook, 0o755)
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "new_branch": "hook/x"})
+    check("failed commit names the branch and says the file is saved, not committed", s == 400 and "Now on branch 'hook/x'" in j.get("error", "")
+          and "saved on disk, not committed" in j["error"] and "hook says no" in j["error"], (s, j))
+    check("after a failed commit the change is still on disk", b"Edited paragraph." in raw(GUIDE) and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "hook/x")
+    os.remove(hook); git(A, "checkout", "-q", "main"); git(A, "branch", "-q", "-D", "hook/x")
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "message": "Edit guide", "new_branch": "edit/guide"})
+    check("commit on a new branch", s == 200 and j.get("committed") and j["branch"] == "edit/guide" and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "edit/guide", (s, j))
+    check("commit message used", git(A, "log", "-1", "--format=%s") == "Edit guide")
+    check("only the checked file committed", git(A, "show", "--name-only", "--format=", "HEAD") == "docs/guide.md", git(A, "show", "--name-only", "--format=", "HEAD"))
+    check("unchecked files stay changed", j["status"]["changes"] == [{"path": "README.md", "state": "M"}] and "tracked.txt" in git(A, "status", "--porcelain"), j)
+    check("commit does not push", j["status"]["upstream"] is None and not bare("branch", "--list", "edit/guide").strip(), j)
+    check("untracked file untouched", open(f"{ROOT}/alpha/untracked.md").read() == "untracked\n")
+    s, j = call("/api/sync", {"repo": "alpha"})
+    check("sync publishes a new branch (-u)", s == 200 and j["pushed"] and j["status"]["upstream"] == "origin/edit/guide" and j["status"]["ahead"] == 0, (s, j))
+    check("remote has CRLF + edit", b"Edited paragraph.\r\n" in bare("show", "edit/guide:docs/guide.md") and b"Second" not in bare("show", "edit/guide:docs/guide.md"))
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["README.md"]})
+    check("commit on the current branch, default message, ahead 1", s == 200 and j["branch"] == "edit/guide" and git(A, "log", "-1", "--format=%s") == "Update README.md"
+          and j["status"]["ahead"] == 1 and j["status"]["changes"] == [], (s, j))
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["README.md"]}); check("commit of an unchanged file refused", s == 400 and "No changes" in j.get("error", ""), (s, j))
+    s, j = call("/api/sync", {"repo": "alpha"}); check("sync pushes the commit", s == 200 and j["pushed"] and j["pulled"] == 0 and j["status"]["ahead"] == 0, (s, j))
+    check("only the current branch was pushed", bare("rev-parse", "main").decode().strip() == head0)
+    # behind: a commit from elsewhere arrives; sync pulls it, fast-forward only
+    other = "/tmp/mdtest/other"; shutil.rmtree(other, ignore_errors=True)
+    subprocess.run(["git", "clone", "-q", "-b", "edit/guide", BARE, other], env=env, capture_output=True)
+    open(other + "/README.md", "a").write("From GitHub.\n"); git(other, "commit", "-qam", "remote edit"); git(other, "push", "-q")
+    call("/api/branches?repo=alpha&fetch=1"); s, st = call("/api/status?repo=alpha")
+    check("fetch shows behind", st.get("behind") == 1 and st.get("ahead") == 0, st)
+    s, j = call("/api/sync", {"repo": "alpha"})
+    check("sync pulls fast-forward when behind", s == 200 and j["pulled"] == 1 and not j["pushed"] and "From GitHub." in open(A + "/README.md").read() and j["status"]["behind"] == 0, (s, j))
+    # diverged: never merges, changes nothing
+    open(other + "/README.md", "a").write("Other side.\n"); git(other, "commit", "-qam", "other side"); git(other, "push", "-q")
+    s, j = call("/api/file?repo=alpha&path=docs/guide.md")
+    call("/api/save", {"repo": "alpha", "path": "docs/guide.md", "content": j["content"] + "\nLocal side.\n", "version": j["version"]})
+    call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"]}); head1 = git(A, "rev-parse", "HEAD")
+    s, j = call("/api/sync", {"repo": "alpha"})
+    check("sync refuses to merge when both sides changed", s == 409 and "both changed" in j.get("error", "") and git(A, "rev-parse", "HEAD") == head1
+          and "Other side." not in open(A + "/README.md").read(), (s, j))
+    s, st = call("/api/status?repo=alpha"); check("diverged: ahead and behind shown", st["ahead"] == 1 and st["behind"] == 1, st)
+    s, j = call("/api/checkout", {"repo": "alpha", "branch": "main"})
+    check("checkout refused while saved changes are not committed", s == 400 and "uncommitted" in j.get("error", "") and "changed" in open(A + "/tracked.txt").read(), (s, j))
+    git(A, "checkout", "--", "tracked.txt")
+    # push failure: the commit stays, ahead stays, git's message is shown
+    hook = "/tmp/mdtest/remotes/beta.git/hooks/pre-receive"; open(hook, "w").write("#!/bin/sh\necho remote says no >&2\nexit 1\n"); os.chmod(hook, 0o755)
+    s, j = call("/api/file?repo=beta&path=beta.md")
+    call("/api/save", {"repo": "beta", "path": "beta.md", "content": "# Beta\n\nChanged.\n", "version": j["version"]})
+    s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"]}); check("beta commit", s == 200 and j["status"]["ahead"] == 1, (s, j))
+    s, j = call("/api/sync", {"repo": "beta"})
+    check("push failure reported, commit and ahead kept", s == 200 and j["pushed"] is False and "remote says no" in j.get("push_error", "") and j["status"]["ahead"] == 1, (s, j))
     check("commit exists locally after failed push", git(f"{ROOT}/beta", "log", "-1", "--format=%s") == "Update beta.md")
+    os.remove(hook)
+    # detached HEAD: commit needs a new branch, sync is refused
+    git(f"{ROOT}/beta", "checkout", "-q", "--detach")
+    s, j = call("/api/file?repo=beta&path=beta.md")
+    call("/api/save", {"repo": "beta", "path": "beta.md", "content": "# Beta\n\nDetached.\n", "version": j["version"]})
+    s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"]}); check("detached HEAD: commit needs a new branch", s == 400 and "Detached" in j.get("error", ""), (s, j))
+    s, j = call("/api/sync", {"repo": "beta"}); check("detached HEAD: sync refused", s == 400, (s, j))
+    s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"], "new_branch": "from-detached"}); check("detached HEAD: commit on a new branch", s == 200 and j["branch"] == "from-detached", (s, j))
 
     # ask: one thread turn via the CLI backend
     U = lambda t: {"role": "user", "text": t}
