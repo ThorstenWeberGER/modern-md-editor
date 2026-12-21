@@ -1,6 +1,6 @@
 # Modern MD Editor: working rules
 
-A markdown editor for Git repos and plain folders with a Claude panel. Three ways to run it: local app (`md_editor.py`), executables (PyInstaller) and a VS Code plugin (`vscode/`). Read `SPEC.md` first.
+A markdown editor for Git repos and plain folders with a Claude panel. Three ways to run it: local app (`md_editor.py`), executables (Nuitka) and a VS Code plugin (`vscode/`). Read `SPEC.md` first.
 
 ## Rules
 - **Spec first.** Change `SPEC.md` before code. Stay inside the spec. Update `SPEC.md` and `README.md` with every change.
@@ -17,5 +17,5 @@ A markdown editor for Git repos and plain folders with a Claude panel. Three way
 - Rebuild the editor bundle after editing `src/editor.js`: `npm install && npm run build` (writes `static/editor.js`, committed)
 - Tests: see `tests/README.md`. All suites must pass before you finish.
 - Plugin: `cd vscode && npm run package` (writes `modern-md-editor.vsix`)
-- Executable for this system: `pip install pyinstaller pywebview && python packaging/build_exe.py`, then `python packaging/smoke_test.py dist/modern-md-editor.exe` (on Windows it also checks the window)
+- Executable for this system: `pip install nuitka zstandard pywebview && python packaging/build_exe.py` (needs a C compiler), then `python packaging/smoke_test.py dist/modern-md-editor.exe` (on Windows it also checks the window)
 - Hosted preview build: `python preview/build_preview.py`

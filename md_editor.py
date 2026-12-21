@@ -29,7 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import url2pathname
 
-HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # _MEIPASS: inside a packaged executable
+HERE = Path(__file__).resolve().parent  # in the Nuitka executable: the folder it unpacks to, with static/
 STATIC = HERE / "static"
 STATIC_TYPES = {
     "app.js": "text/javascript; charset=utf-8",
