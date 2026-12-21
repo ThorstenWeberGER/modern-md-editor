@@ -8,7 +8,7 @@
     { id: 'quote', label: 'Quote' }, { id: 'codeblock', label: 'Code block' }, { id: 'table', label: 'Table' }, { id: 'hr', label: 'Divider' },
   ];
 
-  const S = { repo: '', local: false, version: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };
+  const S = { repo: '', repos: [], local: false, version: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };
   const slash = { info: null, items: [], idx: 0, shownKey: '', dismissed: '' };
   let ed = null;
   let dirtyTimer = null;
@@ -247,6 +247,7 @@
   // ---- repos and files
   async function loadRepos(select) {
     const repos = await api('/api/repos');
+    S.repos = repos;
     const sel = $('repo');
     sel.textContent = '';
     const both = repos.some((r) => r.local) && repos.some((r) => !r.local);
@@ -279,27 +280,199 @@
     $('local-note').hidden = !local;
     $('save').textContent = local ? 'Save' : 'Save and push';
   }
-  function renderFiles() {
+  // ---- file tree, like VS Code's Explorer. Built here from the file list; open folders kept per repo.
+  const tree = { repo: null, open: new Set() };
+  const CHEVRON = '<svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+  function treeState() {
+    if (tree.repo === S.repo) return;
+    tree.repo = S.repo; tree.open = new Set();
+    try {
+      const v = JSON.parse(localStorage.getItem('mde.tree.' + S.repo) || '[]');
+      if (Array.isArray(v)) tree.open = new Set(v.filter((x) => typeof x === 'string'));
+    } catch (e) { /* no storage: start closed */ }
+  }
+  function saveTree() {
+    try { localStorage.setItem('mde.tree.' + S.repo, JSON.stringify([...tree.open])); } catch (e) { /* keep for this visit */ }
+  }
+  function revealFile(path) { // open the folders a file sits in
+    treeState();
+    const parts = path.split('/');
+    for (let i = 1; i < parts.length; i++) tree.open.add(parts.slice(0, i).join('/'));
+    saveTree();
+  }
+  // Visible rows: [{dir, path, name, level}], folders first, then files, by name.
+  function treeRows(files) {
+    const root = { dirs: new Map(), files: [] };
+    for (const f of files) {
+      const parts = f.split('/');
+      let node = root;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!node.dirs.has(parts[i])) node.dirs.set(parts[i], { path: parts.slice(0, i + 1).join('/'), dirs: new Map(), files: [] });
+        node = node.dirs.get(parts[i]);
+      }
+      node.files.push(f);
+    }
+    const rows = [];
+    (function walk(node, level) {
+      for (const name of [...node.dirs.keys()].sort(byName)) {
+        const d = node.dirs.get(name);
+        rows.push({ dir: true, path: d.path, name, level });
+        if (tree.open.has(d.path)) walk(d, level + 1);
+      }
+      for (const f of node.files.sort((a, b) => byName(a.slice(a.lastIndexOf('/') + 1), b.slice(b.lastIndexOf('/') + 1)))) {
+        rows.push({ dir: false, path: f, name: f.slice(f.lastIndexOf('/') + 1), level });
+      }
+    })(root, 0);
+    return rows;
+  }
+  function renderFiles(focus) {
+    treeState();
     const q = $('filter').value.trim().toLowerCase();
     const ul = $('files');
     ul.textContent = '';
-    for (const f of S.files) {
-      if (q && !f.toLowerCase().includes(q)) continue;
+    ul.classList.toggle('flat', !!q);
+    // Filter: a flat list of matches with their folder, as in VS Code.
+    const rows = q ? S.files.filter((f) => f.toLowerCase().includes(q)).sort(byName).map((f) => ({ dir: false, path: f, name: f.slice(f.lastIndexOf('/') + 1), level: 0, flat: true }))
+      : treeRows(S.files);
+    for (const r of rows) {
       const li = document.createElement('li');
-      const i = f.lastIndexOf('/');
-      if (i >= 0) {
-        const d = document.createElement('span');
-        d.className = 'dir'; d.textContent = f.slice(0, i + 1);
-        li.appendChild(d);
+      li.dataset.path = r.path;
+      li.setAttribute('role', 'treeitem');
+      li.setAttribute('aria-level', String(r.level + 1));
+      li.style.setProperty('--lvl', r.level);
+      li.tabIndex = -1;
+      li.title = r.path;
+      if (r.dir) {
+        li.className = 'folder';
+        li.dataset.dir = '1';
+        li.setAttribute('aria-expanded', String(tree.open.has(r.path)));
+        li.innerHTML = CHEVRON;
+      } else {
+        li.className = 'file' + (r.path === S.path ? ' on' : '');
+        if (r.path === S.path) li.setAttribute('aria-selected', 'true');
       }
-      li.appendChild(document.createTextNode(f.slice(i + 1)));
-      if (f === S.path) li.className = 'on';
-      li.title = f;
-      li.onclick = () => openFile(f);
-      li.tabIndex = 0;
-      li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFile(f); } };
+      li.appendChild(el('span', 'name', r.name));
+      const i = r.path.lastIndexOf('/');
+      if (r.flat && i >= 0) li.appendChild(el('span', 'dir', r.path.slice(0, i)));
       ul.appendChild(li);
     }
+    // One row is reached with Tab (the open file, else the first); arrow keys move between rows.
+    const target = focus && [...ul.children].find((x) => x.dataset.path === focus.path && !!x.dataset.dir === focus.dir);
+    const tab = target || ul.querySelector('li.on') || ul.firstElementChild;
+    if (tab) tab.tabIndex = 0;
+    if (target) target.focus();
+  }
+  function toggleFolder(path, open) {
+    if (open === undefined) open = !tree.open.has(path);
+    if (open) tree.open.add(path); else tree.open.delete(path);
+    saveTree();
+    renderFiles({ path, dir: true });
+  }
+  function onFileRow(li) {
+    if (li.dataset.dir) toggleFolder(li.dataset.path); else openFile(li.dataset.path);
+  }
+  function onFilesKey(e) {
+    const li = e.target.closest && e.target.closest('#files li');
+    if (!li) return;
+    const rows = [...$('files').children], i = rows.indexOf(li), dir = !!li.dataset.dir;
+    const go = (n) => { if (rows[n]) rows[n].focus(); };
+    if (e.key === 'Enter' || e.key === ' ') onFileRow(li);
+    else if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(rows.length - 1);
+    else if (e.key === 'ArrowRight' && dir) { if (tree.open.has(li.dataset.path)) go(i + 1); else toggleFolder(li.dataset.path, true); }
+    else if (e.key === 'ArrowLeft') {
+      if (dir && tree.open.has(li.dataset.path)) toggleFolder(li.dataset.path, false);
+      else { const parent = li.dataset.path.slice(0, Math.max(0, li.dataset.path.lastIndexOf('/'))); go(rows.findIndex((x) => x.dataset.dir && x.dataset.path === parent)); }
+    } else return;
+    e.preventDefault();
+  }
+
+  // ---- Go to file (Ctrl+P): every repo and local folder of the open folder
+  const quick = { items: [], idx: 0, lists: new Map(), gen: 0, loading: false, back: null };
+  function quickScore(words, letters, repo, path) {
+    const full = (repo + '/' + path).toLowerCase();
+    if (!words.length) return 1;
+    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+    if (words.every((w) => full.includes(w))) return 3 + (words.some((w) => name.includes(w)) ? 2 : 0);
+    let k = 0;
+    for (const ch of full) if (ch === letters[k] && ++k === letters.length) return 1; // letters in order
+    return 0;
+  }
+  function renderQuick() {
+    const q = $('quick-input').value.trim().toLowerCase();
+    const words = q.split(/\s+/).filter(Boolean), letters = words.join('');
+    const all = [];
+    const repos = [...S.repos].sort((a, b) => (b.name === S.repo) - (a.name === S.repo));
+    for (const r of repos) {
+      const files = r.name === S.repo ? S.files : quick.lists.get(r.name) || [];
+      for (const f of files) {
+        const score = quickScore(words, letters, r.name, f);
+        if (score) all.push({ repo: r.name, path: f, score, len: (r.name + f).length });
+      }
+    }
+    all.sort((a, b) => b.score - a.score || (b.repo === S.repo) - (a.repo === S.repo) || a.len - b.len || byName(a.repo + '/' + a.path, b.repo + '/' + b.path));
+    quick.items = all.slice(0, 50);
+    quick.idx = Math.min(quick.idx, Math.max(0, quick.items.length - 1));
+    const ul = $('quick-list');
+    ul.textContent = '';
+    quick.items.forEach((it, n) => {
+      const li = el('li', n === quick.idx ? 'on' : '');
+      li.id = 'quick-' + n;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(n === quick.idx));
+      const i = it.path.lastIndexOf('/');
+      li.append(el('span', 'name', it.path.slice(i + 1)), el('span', 'dir', it.repo + '/' + it.path.slice(0, i + 1)));
+      li.title = it.repo + '/' + it.path;
+      li.onmousedown = (e) => { e.preventDefault(); pickQuick(it); };
+      ul.appendChild(li);
+    });
+    $('quick-input').setAttribute('aria-activedescendant', quick.items.length ? 'quick-' + quick.idx : '');
+    const on = ul.querySelector('li.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+    $('quick-note').textContent = quick.loading ? 'Loading the other repos…' : !quick.items.length ? 'No matching file.' : all.length > quick.items.length ? (all.length - quick.items.length) + ' more: type more to narrow.' : '';
+  }
+  async function openQuick() {
+    if (EMBEDDED || !S.repos.length || !$('welcome').hidden) return; // not over the start screen
+    quick.back = document.activeElement;
+    $('quick').hidden = false;
+    $('quick-input').value = ''; quick.idx = 0;
+    $('quick-input').focus();
+    const gen = ++quick.gen;
+    const others = S.repos.filter((r) => r.name !== S.repo);
+    quick.loading = others.length > 0;
+    renderQuick();
+    await Promise.all(others.map(async (r) => {
+      try { quick.lists.set(r.name, (await api('/api/files?repo=' + encodeURIComponent(r.name))).files); } catch (e) { /* skip that repo */ }
+    }));
+    if (gen !== quick.gen) return;
+    quick.loading = false;
+    if (!$('quick').hidden) renderQuick();
+  }
+  function closeQuick(refocus) {
+    if ($('quick').hidden) return;
+    $('quick').hidden = true;
+    quick.gen++;
+    if (refocus && quick.back && quick.back.focus) quick.back.focus();
+  }
+  async function pickQuick(it) {
+    closeQuick(false);
+    if (it.repo !== S.repo) {
+      if (!confirmDiscard()) return;
+      try { await selectRepo(it.repo); } catch (e) { setStatus(e.message, 'bad'); return; }
+    }
+    await openFile(it.path);
+  }
+  function onQuickKey(e) {
+    const n = quick.items.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (n) { quick.idx = (quick.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; renderQuick(); }
+    } else if (e.key === 'Enter') { if (n) pickQuick(quick.items[quick.idx]); }
+    else if (e.key === 'Escape') closeQuick(true);
+    else return;
+    e.preventDefault();
   }
   function closeFile() {
     clearThreads();
@@ -323,7 +496,10 @@
       showContent(j.content);
       setStatus('');
       $('canvas').scrollTop = 0;
+      revealFile(path);
       renderFiles();
+      const on = $('files').querySelector('li.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
       renderState();
     } catch (e) {
       setStatus(e.message, 'bad');
@@ -855,7 +1031,14 @@
       if (!confirmDiscard()) { e.target.value = S.repo; return; }
       try { await selectRepo(e.target.value); } catch (err) { setStatus(err.message, 'bad'); }
     };
-    $('filter').oninput = renderFiles;
+    $('filter').oninput = () => renderFiles();
+    $('files').onclick = (e) => { const li = e.target.closest('#files li'); if (li) onFileRow(li); };
+    $('files').onkeydown = onFilesKey;
+    $('files').addEventListener('focusin', (e) => { for (const li of $('files').children) li.tabIndex = li === e.target ? 0 : -1; });
+    $('quick-btn').onclick = openQuick;
+    $('quick-input').oninput = () => { quick.idx = 0; renderQuick(); };
+    $('quick-input').onkeydown = onQuickKey;
+    document.addEventListener('mousedown', (e) => { if (!$('quick').hidden && !$('quick').contains(e.target)) closeQuick(false); });
     $('branch').onchange = (e) => switchBranch(e.target.value);
     $('fetch').onclick = () => loadBranches(true);
     $('add-repo').onclick = () => { const r = $('add-row'); r.hidden = !r.hidden; if (!r.hidden) $('clone-url').focus(); };
@@ -881,6 +1064,8 @@
         e.preventDefault();
         if (EMBEDDED) { clearTimeout(dirtyTimer); checkDirty(); HOST.save(); } else save();
       }
+      // Go to file. Not in VS Code: there Ctrl+P is VS Code's own.
+      if (!EMBEDDED && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); openQuick(); }
     });
     addEventListener('resize', updateBubble);
     addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });

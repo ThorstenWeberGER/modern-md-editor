@@ -103,11 +103,29 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .files-head { display: flex; flex-direction: column; gap: 8px; padding: 14px 12px 8px; }
 .files-head .lbl { padding: 0 4px; }
 #files { list-style: none; margin: 0; padding: 0 10px 16px; overflow: auto; flex: 1; min-height: 60px; }
-#files li { padding: 6px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; color: var(--ink-2); }
+#files li { display: flex; align-items: center; gap: 4px; padding: 4px 10px 4px calc(10px + var(--lvl, 0) * 14px); border-radius: 6px; cursor: pointer; color: var(--ink-2); min-width: 0; }
+#files li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#files li.file { padding-left: calc(30px + var(--lvl, 0) * 14px); }
+#files.flat li.file { padding-left: 10px; flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
 #files li:hover { background: var(--hover); }
 #files li.on { background: var(--tint); color: var(--ink); font-weight: 600; }
-#files li.on .dir { font-weight: 400; }
-#files .dir { color: var(--ink-soft); }
+#files .dir { color: var(--ink-soft); font-size: 12.5px; font-weight: 400; overflow-wrap: anywhere; }
+#files .chev { width: 16px; height: 16px; color: var(--ink-soft); transition: transform .12s; }
+#files li[aria-expanded="true"] .chev { transform: rotate(90deg); }
+#files li:focus-visible { outline-offset: -2px; }
+#quick-btn { padding: 6px 8px; color: var(--ink-soft); }
+
+/* ---- Go to file (Ctrl+P) */
+.quick { position: fixed; z-index: 45; top: 64px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: var(--panel);
+  border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 6px; }
+.quick-list { list-style: none; margin: 0; padding: 0; max-height: min(420px, 60vh); overflow: auto; }
+.quick-list li { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.quick-list li:hover { background: var(--hover); }
+.quick-list li.on { background: var(--tint); }
+.quick-list .name { font-weight: 600; white-space: nowrap; }
+.quick-list .dir { color: var(--ink-soft); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.quick-note { margin: 0 4px; font-size: 12.5px; color: var(--ink-soft); }
+.quick-note:empty { display: none; }
 
 /* ---- Work area */
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -39,14 +39,21 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 
 ## Layout
 - **Left sidebar, top section "Repository and Git"** (one block): repo picker with an Add repo button, branch picker with a Fetch button, new branch field, commit message, Save and push, status.
-- **Left sidebar, below:** file filter and file list of the current repo and branch.
+- **Left sidebar, below:** file filter and the file tree of the current repo and branch (see File browser).
 - **Middle:** the editor on a page card. Top bar: file path, saved state, Formatted/Markdown switch, Ask Claude (whole file or selection).
 - **Right panel "Claude":** the conversation threads of the open file. Under 1100 px wide it moves below the editor.
+
+## File browser
+- **Tree,** like VS Code's Explorer: folders first, then files, each sorted by name (case ignored). A folder opens and closes with a click or with Enter or Space; its chevron shows which. Built in the page from the file list (`/api/files`): no extra server call, no other paths.
+- Open folders are remembered per repo or local folder (localStorage, or the desktop window's storage). Opening a file opens the folders it sits in. The open file is highlighted.
+- **Keyboard:** Tab reaches the tree. Up and Down move between rows, Right opens a folder (or moves into it), Left closes it (or moves to its parent folder), Enter or Space opens a file.
+- **Filter:** typing in the filter shows a flat list of the matching files with their folder path (match anywhere in the path, case ignored). Clearing it brings the tree back.
+- **Go to file (Ctrl+P, or the button next to the filter):** a small dialog searches the files of every repo and local folder of the open folder as `repo/path`. Every word typed must appear in it; if none do, the letters in order are enough. Matches in the file name come first. Up and Down pick, Enter opens (switching repo first, with the usual unsaved-changes question), Escape or a click outside closes. The other repos' file lists are loaded when the dialog opens. Not in the VS Code plugin (Ctrl+P stays VS Code's).
 
 ## Look
 - **Quiet (default skin):** warm neutral surfaces with soft contrast, in the spirit of Claude's own interface. Dark buttons for primary actions. Colour appears only in the Claude mark, the highlighted passages, and diffs.
 - **Type:** Schibsted Grotesk for the interface, Literata (a reading serif) for the document and headings, system monospace for paths and Markdown mode. Both fonts are bundled in `static/fonts/` (SIL Open Font License), never loaded from the web.
-- **Icons** are inline SVG, not text symbols. Keyboard focus is always visible, and the file list works with Tab and Enter. Reduced motion is respected.
+- **Icons** are inline SVG, not text symbols. Keyboard focus is always visible, and the file tree works with the keyboard. Reduced motion is respected.
 - Under 1100 px the Claude panel moves below the editor. Under 820 px the sidebar stacks above the editor.
 
 ## Settings and skins
@@ -163,3 +170,4 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, or a checkout with uncommitted changes is refused.
 12. In VS Code, pick "Modern MD: Quiet" (or another skin's theme) in the colour theme picker and see the window take the skin's colours.
 13. Start the window for the first time without a folder: the start screen shows. Open a folder, clone a repo into a picked folder, and reopen a recent folder from it. Switch folders later with the Open folder button.
+14. Open and close a folder in the file tree, filter to a flat list, and open a file in another repo with Ctrl+P.

@@ -53,6 +53,7 @@ Using VS Code? It opens any markdown file there, on GitHub or not. Install the [
 
 ## What you can do
 
+- **Find files like in VS Code.** The files on the left show as a folder tree you can open and close. Type in the filter to see all matching files at once. Press Ctrl+P (or the magnifier next to the filter) to jump to any file in any of your projects by typing part of its name.
 - **Edit like in a document.** Headings, lists and tables look the way they will on GitHub. Select text to get a toolbar. Type `/` on an empty line to add a heading, list or table.
 - **HTML stays as it is.** Files with HTML, such as `<details>` or `<!-- comments -->`, open in the document view too. The HTML shows as a grey box with its plain text and is saved exactly as written. Edit it with the Markdown button.
 - **See your images in VS Code.** The VS Code plugin shows pictures stored in your project, such as `![Screenshot](docs/shot.png)`. The app shows their description instead.

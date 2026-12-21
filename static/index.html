@@ -56,9 +56,12 @@
 
     <div class="files-head">
       <span class="lbl">Files</span>
-      <input id="filter" type="search" placeholder="Filter files" aria-label="Filter files">
+      <div class="inline">
+        <input id="filter" type="search" placeholder="Filter files" aria-label="Filter files">
+        <button id="quick-btn" type="button" title="Go to file in any repo (Ctrl+P)" aria-label="Go to file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
+      </div>
     </div>
-    <ul id="files"></ul>
+    <ul id="files" role="tree" aria-label="Files"></ul>
   </aside>
 
   <main class="work">
@@ -131,6 +134,12 @@
 </div>
 
 <div id="slash" class="slash" hidden role="listbox" aria-label="Insert block"></div>
+
+<div id="quick" class="quick" role="dialog" aria-label="Go to file" hidden>
+  <input id="quick-input" type="text" placeholder="Go to file: type part of a name or path" aria-label="File to open" autocomplete="off" spellcheck="false" role="combobox" aria-controls="quick-list" aria-expanded="true">
+  <ul id="quick-list" class="quick-list" role="listbox" aria-label="Matching files"></ul>
+  <p id="quick-note" class="quick-note"></p>
+</div>
 
 
 <script src="editor.js"></script>
