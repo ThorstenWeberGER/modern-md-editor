@@ -160,7 +160,7 @@ The window runs no server: the page calls Python directly, and only the editor's
 
 | What | Command |
 |---|---|
-| Executable for your system | `pip install pyinstaller pywebview && python packaging/build_exe.py` (on Windows with pywebview: own window, no console) |
+| Executable for your system | `pip install nuitka zstandard pywebview && python packaging/build_exe.py` (compiled with Nuitka; needs a C compiler; on Windows with pywebview: own window, no console) |
 | VS Code plugin | `cd vscode && npm run package` |
 | Editor bundle, after changing `src/editor.js` | `npm install && npm run build` |
 | Banner, after changing `docs/hero-banner.html` | `python docs/render_banner.py` |
