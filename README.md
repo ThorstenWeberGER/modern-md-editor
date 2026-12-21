@@ -6,7 +6,7 @@
 
 Many teams keep handbooks, notes and guides as markdown files, on GitHub or just in a folder. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to. When you are done, one click saves your change: to GitHub, or simply to the file on your computer.
 
-**Status: early version 0.5.0.** It works and is tested, but details may still change before version 1.0. What changed in each version is in the [changelog](CHANGELOG.md).
+**Status: early version 0.6.0.** It works and is tested, but details may still change before version 1.0. What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Before you start
 
@@ -23,9 +23,9 @@ Many teams keep handbooks, notes and guides as markdown files, on GitHub or just
 ## Start in 3 steps
 
 1. **Download the file for your computer:**
-   [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-windows.exe) ·
-   [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-macos) ·
-   [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-linux)
+   [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-windows.exe) ·
+   [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-macos) ·
+   [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-linux)
 2. **Start it and point it at the folder with your projects or notes.** See "Starting the file" below for the exact line to type.
 3. **Your browser opens the editor.** Pick a project on the left, then a file, and start editing. To stop the editor, close the window it runs in.
 
@@ -47,7 +47,7 @@ xattr -d com.apple.quarantine modern-md-editor-macos && chmod +x modern-md-edito
 chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 ```
 
-Using VS Code? It opens any markdown file there, on GitHub or not. Install the [VS Code plugin](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor.vsix) instead (details under "For developers").
+Using VS Code? It opens any markdown file there, on GitHub or not. Install the [VS Code plugin](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor.vsix) instead (details under "For developers").
 
 ## What you can do
 
