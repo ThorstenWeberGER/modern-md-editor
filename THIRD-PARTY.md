@@ -18,7 +18,9 @@ Built from `src/editor.js` with esbuild (`npm run build`). It contains:
 
 Each package's licence text is in its folder under `node_modules/` after `npm install`.
 
-## Windows executable
+## Executables
+
+All executables are compiled with Nuitka (Apache-2.0) and include Python (PSF License).
 
 The Windows file (`packaging/build_exe.py` with pywebview installed) also bundles Python and these packages:
 

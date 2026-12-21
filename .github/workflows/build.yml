@@ -67,10 +67,20 @@ jobs:
       - name: API keys are stored encrypted (DPAPI on Windows, Keychain on macOS)
         if: runner.os != 'Linux'
         run: python tests/test_keystore.py
+      - name: Keep Nuitka's compiler cache between runs
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/nuitka-cache
+          key: nuitka-${{ runner.os }}-${{ hashFiles('md_editor.py', 'packaging/build_exe.py') }}
+          restore-keys: nuitka-${{ runner.os }}-
       - name: Build
         shell: bash
+        env:
+          NUITKA_CACHE_DIR: ${{ runner.temp }}/nuitka-cache
         run: |
-          pip install pyinstaller==6.22.3
+          # C compiler: MSVC (Windows) and Xcode clang (macOS) are on the runners; Linux also needs patchelf.
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update -q && sudo apt-get install -y -q patchelf; fi
+          pip install nuitka==4.4.4 zstandard
           # Windows: the file opens its own window (pywebview, Edge WebView2). macOS and Linux: browser mode.
           if [ "$RUNNER_OS" = "Windows" ]; then pip install pywebview==6.2.1; fi
           python packaging/build_exe.py

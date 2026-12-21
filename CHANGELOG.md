@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 
 ## 0.8.2 (2026-12-21)
 
+- **Executables compiled with Nuitka instead of PyInstaller:** the app is now compiled from Python to C. On Windows the file is about a quarter smaller (11 MB instead of 14 MB) and starts about a quarter faster. Building it needs a C compiler.
 - **Images in the VS Code plugin:** images with a path relative to the file (`docs/shot.png`) or to the workspace folder (`/docs/shot.png`) now show as pictures, as wide as the page at most. Web images (`https://...`), paths outside the workspace folder and missing files still show their alt text. The markdown is saved exactly as written. The local app and the executables still show the alt text.
 
 - **VS Code plugin ready for the Marketplace:** the plugin has an icon and a README of its own for its Marketplace page. A version tag also publishes it to the VS Code Marketplace and Open VSX, once the repository secrets `VSCE_PAT` and `OVSX_PAT` are set.
