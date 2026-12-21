@@ -133,9 +133,11 @@ jobs:
   # Publishes the plugin to the VS Code Marketplace and Open VSX (Cursor, VSCodium).
   # Marketplace: Trusted Publishing (OIDC), no token. The publisher trusts this repository's build.yml.
   # Needs @vscode/vsce 4+ and Node 22+. Open VSX is skipped when its secret is not set.
+  # Waits only for the tests and the plugin build, not for the executables or the release,
+  # so a slow macOS runner does not hold up the Marketplace.
   marketplace:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
+    needs: vscode
     runs-on: ubuntu-latest
     permissions:
       contents: read

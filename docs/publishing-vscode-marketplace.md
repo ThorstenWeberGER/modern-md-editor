@@ -151,6 +151,7 @@ Rules:
 - `@vscode/vsce` 4.0.0+ and Node 22+. Older versions do not know `--oidc`.
 - No `VSCE_PAT` secret anywhere. Delete an old one in Settings > Secrets and variables > Actions.
 - `!cancelled()` lets Open VSX still run when the Marketplace step fails.
+- Let the publishing job `needs:` only the job that builds the `.vsix`. If it also waits for other builds (executables, a GitHub release), a busy runner (macOS especially) can hold up the Marketplace for hours.
 - Extension in a subfolder: add `working-directory: <folder>` to the package steps and point `path` of the upload at `<folder>/extension.vsix`.
 
 ## Step 5: Release
@@ -209,9 +210,9 @@ Without `OVSX_PAT` the workflow skips Open VSX.
 | Publisher | `thorstenweberger` |
 | Extension | `thorstenweberger.modern-md-editor`, folder `vscode/` |
 | Policy | Release workflow, GitHub Actions, `ThorstenWeberGER` / `modern-md-editor` / `build.yml`, no environment |
-| Publishing job | `marketplace` in [build.yml](../.github/workflows/build.yml), after the GitHub release |
+| Publishing job | `marketplace` in [build.yml](../.github/workflows/build.yml), after the tests and the plugin build only |
 | Open VSX | secret `OVSX_PAT`, optional |
-| First tagged run | v1.0.0: Trusted Publishing signed in and uploaded; the Marketplace refused the content ("suspicious content", Claude in the metadata). v1.0.1 without it: result pending |
+| First tagged run | v1.0.0: Trusted Publishing signed in and uploaded; the Marketplace refused the content ("suspicious content", Claude in the metadata). v1.0.1 without it: no run, macOS runners were busy for hours and the publishing job waited for them. v1.0.2 (publishing job needs only the plugin build): result pending |
 
 ## Appendix: brief for a Claude session
 
