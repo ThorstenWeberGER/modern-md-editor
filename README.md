@@ -7,16 +7,32 @@
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=thorstenweberger.modern-md-editor)
 [![MIT licence](https://img.shields.io/github/license/ThorstenWeberGER/modern-md-editor)](LICENSE)
 
-**Edit markdown files like a normal document, and talk each change through with Claude first.**
+**Select any passage in a markdown file, then format it on the spot or ask Claude about it. Claude knows exactly which words you mean.**
 
-Many teams keep handbooks, notes and guides as markdown files, on GitHub or just in a folder. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to. When you are done, Save writes the file on your computer. In a GitHub project you then commit your changes and push them to GitHub from the Source Control panel, as in VS Code.
+Modern MD Editor shows markdown files as a clean document instead of plain text with symbols. Select a few words and a toolbar appears: make them bold, turn them into a heading or a list, or click **Ask Claude** and type what you want, such as "shorter" or "is this clear to a new colleague?". It works like a comment in a shared document, except Claude answers in the side panel and can make the edit for you. You never copy text into a chat window or explain where it sits in the file.
 
-**Two ways to use it:**
+Claude changes the text only when you tell it to, and every change shows as a highlighted diff with an Undo button.
 
-- **In VS Code** (recommended): a plugin that opens any markdown file in the editor, right next to your code. See [VS Code plugin](#vs-code-plugin).
-- **As an app of its own** for Windows, Mac and Linux, for people who do not use VS Code. See [Standalone app](#standalone-app).
+![A sentence selected in the document, with the toolbar above it: bold, italic, strikethrough, code, link, headings, lists, quote and Ask Claude](docs/images/toolbar.png)
 
 **Status: version 1.0.** It works and is tested; from 1.0 on, changes follow Semantic Versioning. What changed in each version is in the [changelog](CHANGELOG.md).
+
+## How it works
+
+1. **Select text.** The toolbar appears above it.
+2. **Format it or ask about it.** The buttons change the formatting right away. **Ask Claude** opens a thread in the side panel for that passage. Claude gets the passage and the file around it, so it knows the context.
+3. **Talk it through.** Claude explains, asks back or offers options. Say "use B" and it rewrites the passage in the document. Removed words show struck out, new words marked, and one click undoes the change.
+
+![The editor: files on the left, the document in the middle, a conversation with Claude on the right with a highlighted change and an Undo button](docs/images/editor.png)
+
+When you are done, save the file. In a Git project you then commit and push from Source Control, as usual.
+
+## Get it
+
+- **VS Code plugin** (recommended). Opens any markdown file in VS Code, right next to your code. See [VS Code plugin](#vs-code-plugin).
+- **App of its own** for Windows, Mac and Linux, if you do not use VS Code. See [Standalone app](#standalone-app).
+
+Both work without internet: you can edit, format, save and commit offline. Only Claude, push and pull need a connection.
 
 ## VS Code plugin
 
@@ -40,16 +56,16 @@ The plugin opens any `.md` file in VS Code as a formatted document, with the Cla
 
 Without the Marketplace: download `modern-md-editor.vsix` from the [latest release](https://github.com/ThorstenWeberGER/modern-md-editor/releases), then run **Extensions: Install from VSIX...** from the command palette (`Ctrl+Shift+P`).
 
-**Connect Claude:** click the gear in the editor's top bar and pick one of the ways in [Before you start](#before-you-start). API keys go to VS Code's secret storage.
+**Connect Claude:** click the gear in the editor's top bar and pick one of the ways in [What you need](#what-you-need). API keys go to VS Code's secret storage.
 
 ## Standalone app
 
-### Before you start
+### What you need
 
-- **It is free.** The editor costs nothing and you may use it for any purpose. Using Claude may cost money, depending on how you connect it (see below).
-- **For files on GitHub, you need Git and a GitHub login.** Git is the free tool that keeps track of file versions. If you can already upload changes to your GitHub project from your computer, you are set. If not, install [GitHub Desktop](https://desktop.github.com), sign in once, and download (clone) your project with it.
-- **For files in a normal folder, you need nothing else.** The editor opens any folder with markdown files and saves straight to disk.
-- **You need one way to reach Claude** (the VS Code plugin too). Pick one:
+- **Nothing to pay for the editor.** It is free for any purpose. Claude may cost money, depending on how you connect it (see below).
+- **For files on GitHub: Git and a GitHub login.** Git is the free tool that keeps track of file versions. If you can already push changes to your GitHub project from your computer, you are set. If not, install [GitHub Desktop](https://desktop.github.com), sign in once, and download (clone) your project with it.
+- **For files in a normal folder: nothing else.** The editor opens any folder with markdown files and saves straight to disk.
+- **One way to reach Claude** (the VS Code plugin needs this too). Pick one:
   - [Claude Code](https://claude.com/claude-code), signed in with your Claude account. Easiest if you already use it.
   - An Anthropic API key from [console.anthropic.com](https://console.anthropic.com). You pay per use.
   - An OpenRouter key from [openrouter.ai](https://openrouter.ai). You pay per use.
@@ -59,11 +75,11 @@ Without the Marketplace: download `modern-md-editor.vsix` from the [latest relea
 ### Start in 3 steps
 
 1. **Download the file for your computer:**
-   [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-windows.exe) ·
-   [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-macos) ·
-   [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-linux)
-2. **Start it and point it at the folder with your projects or notes.** On Windows, double-click the file. The first time, a start screen offers **Open folder**, **Clone Git repo** (from GitHub, into a folder you choose) and your recent folders. After that the app reopens the last folder directly, with the repo and file you had open last. The folder's name sits at the top of the left side; its **Change** button switches to another folder. On Mac and Linux, see "Starting the file" below.
-3. **The editor opens.** On Windows it opens in a window of its own. On Mac and Linux it opens in your browser. Pick a project on the left, then a file, and start editing. To stop the editor, close its window (Mac and Linux: the terminal it runs in).
+   [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/latest/download/modern-md-editor-windows.exe) ·
+   [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/latest/download/modern-md-editor-macos) ·
+   [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/latest/download/modern-md-editor-linux)
+2. **Start it and point it at the folder with your projects or notes.** On Windows, double-click the file. The first time, a start screen offers **Open folder**, **Clone Git repo** (from GitHub, into a folder you choose) and your recent folders. After that the app reopens the last folder, with the repo and file you had open last. The folder's name sits at the top left; its **Change** button switches to another folder. On Mac and Linux, see "Starting the file" below.
+3. **Edit.** On Windows the editor opens in a window of its own, on Mac and Linux in your browser. Pick a project on the left, then a file. To stop the editor, close its window (Mac and Linux: the terminal it runs in).
 
 Windows may warn you the first time, because the file has no publisher signature yet. Click "More info", then "Run anyway".
 
@@ -85,20 +101,15 @@ xattr -d com.apple.quarantine modern-md-editor-macos && chmod +x modern-md-edito
 chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 ```
 
-## What you can do
+## More of what it does
 
-- **Find files like in VS Code.** The files on the left show as a folder tree you can open and close. Type in the filter to see all matching files at once. Press Ctrl+P (or the magnifier next to the filter) to jump to any file in any of your projects by typing part of its name.
-- **Edit like in a document.** Headings, lists and tables look the way they will on GitHub. Select text to get a toolbar. Type `/` on an empty line to add a heading, list or table.
-- **HTML stays as it is.** Files with HTML, such as `<details>` or `<!-- comments -->`, open in the document view too. The HTML shows as a grey box with its plain text and is saved exactly as written. Edit it with the Markdown button.
-- **See your images.** Pictures stored in your project, such as `![Screenshot](docs/shot.png)`, show in the document, in the app and in VS Code. Pictures from the web show their description instead, because the app makes no requests to the internet.
-- **Ask Claude about any passage.** Select text and click Ask Claude. Claude explains, asks back, or offers options. Say "use B" and it rewrites the passage.
-- **See every change and undo it.** Claude's changes are highlighted, removed words struck out and new words marked. One click undoes them.
-- **Edit files that are not on GitHub.** Folders without Git appear under "Local folders". Save writes the file on your computer. If another program changed the file in the meantime, the editor stops and tells you, so nothing gets lost.
-- **Save, then commit and push.** Save (or Ctrl+S) writes the file. The Source Control panel at the bottom left lists your changed files: tick the ones you want, write a short note and click Commit. Push (or Publish for a new branch) uploads them to GitHub. ↑ and ↓ show how many commits wait to go up or come down; Pull brings new ones down when nothing has to be merged. On main, the editor suggests a separate copy (a branch), so the main version stays untouched until someone reviews it.
-- **Choose a look.** Eight designs, from calm and quiet to a bold yellow and black, and one dark design in the colours of VS Code's "2026 Dark" theme.
-- **Give VS Code the same look.** The VS Code plugin also adds the seven light designs as VS Code colour themes, plus a dark version of the quiet one. Pick "Modern MD: ..." in VS Code's colour theme list.
-
-![The editor: projects and files on the left, the document in the middle, a conversation with Claude on the right with a highlighted change and an Undo button](docs/images/editor.png)
+- **Slash menu.** Type `/` on an empty line to add a heading, list or table. Headings, lists and tables look the way they will on GitHub.
+- **Files like in VS Code.** The files show as a folder tree. Type in the filter to see all matching files at once, or press Ctrl+P (or the magnifier next to the filter) to jump to any file in any project by part of its name.
+- **HTML kept as written.** Files with HTML, such as `<details>` or `<!-- comments -->`, open in the document view too. The HTML shows as a grey box with its plain text and is saved exactly as written. Edit it with the Markdown button.
+- **Your images in the document.** Pictures stored in your project, such as `![Screenshot](docs/shot.png)`, show as pictures, in the app and in VS Code. Pictures from the web show their description instead, because the editor makes no requests to the internet.
+- **Folders without Git.** They appear under "Local folders", and Save writes the file on your computer. If another program changed the file in the meantime, the editor stops and tells you, so nothing gets lost.
+- **Save, commit and push in the app.** Save (or Ctrl+S) writes the file. The Source Control panel at the bottom left lists your changed files: tick the ones you want, write a short note and click Commit. Push (or Publish for a new branch) uploads them to GitHub. ↑ and ↓ show how many commits wait to go up or come down; Pull brings new ones down when nothing has to be merged. On main, the editor suggests a separate copy (a branch), so the main version stays untouched until someone reviews it.
+- **Eight designs**, from calm and quiet to a bold yellow and black, and one dark design in the colours of VS Code's "2026 Dark" theme. The VS Code plugin also adds the seven light designs as VS Code colour themes, plus a dark version of the quiet one: pick "Modern MD: ..." in VS Code's colour theme list.
 
 ![The same file in four other designs](docs/images/skins.png)
 

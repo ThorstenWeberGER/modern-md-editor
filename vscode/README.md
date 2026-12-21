@@ -1,16 +1,22 @@
 # Modern MD Editor for VS Code
 
-**Edit markdown like a normal document, and talk each change through with Claude first.**
+**Select any passage in a markdown file, then format it on the spot or ask Claude about it. Claude knows exactly which words you mean.**
 
-Open any `.md` file as a clean, formatted document. Select a passage, ask Claude about it in a side panel, and Claude changes the text only when you say so. Every change shows as a highlighted diff with an Undo button. VS Code saves the file, and its Source Control view commits and pushes as usual.
+Open any `.md` file as a clean, formatted document. Select a few words and a toolbar appears: make them bold, turn them into a heading or a list, or click **Ask Claude** and type what you want, such as "shorter" or "is this clear to a new colleague?". It works like a comment in a shared document, except Claude answers in the side panel and can make the edit for you. You never copy text into a chat window or explain where it sits in the file.
 
-![VS Code with a markdown file open in Modern MD Editor: the formatted document in the middle, the conversation with Claude on the right](https://raw.githubusercontent.com/ThorstenWeberGER/modern-md-editor/main/docs/images/vscode.png)
+Claude changes the text only when you tell it to, and every change shows as a highlighted diff with an Undo button. VS Code saves the file, and its Source Control view commits and pushes as usual.
+
+![A sentence selected in the document, with the toolbar above it: bold, italic, strikethrough, code, link, headings, lists, quote and Ask Claude](https://raw.githubusercontent.com/ThorstenWeberGER/modern-md-editor/main/docs/images/toolbar.png)
 
 ## How to use it
 
-1. Open a `.md` file.
-2. Click **Open in Modern MD Editor** in the editor title bar, or right-click the file in the Explorer. **Reopen as Text** goes back to VS Code's text editor.
-3. Select text and click **Ask Claude**. Claude explains, asks back or offers options. Say "use B" and it rewrites the passage.
+1. Open a `.md` file and click **Open in Modern MD Editor** in the editor title bar, or right-click the file in the Explorer. **Reopen as Text** goes back to VS Code's text editor.
+2. Select text. The toolbar appears above it. Its buttons change the formatting right away.
+3. Click **Ask Claude** on the toolbar and say what you want. Claude gets the passage and the file around it, then explains, asks back or offers options. Say "use B" and it rewrites the passage. Removed words show struck out, new words marked, and one click undoes the change.
+
+![VS Code with a markdown file open in Modern MD Editor: the formatted document in the middle, the conversation with Claude on the right](https://raw.githubusercontent.com/ThorstenWeberGER/modern-md-editor/main/docs/images/vscode.png)
+
+Editing, formatting and saving work offline. Only Claude needs a connection.
 
 ## Make it the default for markdown
 
