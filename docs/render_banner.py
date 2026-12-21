@@ -1,10 +1,12 @@
 """Render docs/hero-banner.html to docs/hero-banner.png,
-or with --icon, vscode/icon.html to vscode/icon.png (256x256).
+with --icon, vscode/icon.html to vscode/icon.png (256x256),
+with --logo, docs/publisher-logo.html to docs/publisher-logo.png (512x512).
 
 Run from the repository root:
 
     python docs/render_banner.py
     python docs/render_banner.py --icon
+    python docs/render_banner.py --logo
 
 Needs Playwright (`pip install playwright && playwright install chromium`);
 falls back to the machine's own Chrome if the bundled Chromium is missing.
@@ -28,6 +30,10 @@ def main() -> None:
         src = (DOCS.parent / "vscode" / "icon.html").resolve()
         out = DOCS.parent / "vscode" / "icon.png"
         width, height, transparent = 128, 128, True
+    if "--logo" in sys.argv:
+        src = (DOCS / "publisher-logo.html").resolve()
+        out = DOCS / "publisher-logo.png"
+        width, height, transparent = 256, 256, True
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch()
