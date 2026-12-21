@@ -1,122 +1,118 @@
-![Modern MD Editor: edit markdown like a doc, Claude changes it only when you say so. Discuss any passage with Claude in a side panel, then commit and push. Runs as a local app, an executable or in VS Code. Three ways to run, three AI backends, seven skins, no Python packages. On the right, the real editor: a team handbook with a highlighted passage, and a Claude thread that offered two options, applied option B and shows the change as a diff with Undo](docs/hero-banner.png)
+![Modern MD Editor: a document-style editor with a Claude side panel that changes text only when you say so](docs/hero-banner.png)
 
-# Modern MD Editor: edit markdown like a document, with Claude beside it
+# Modern MD Editor
 
-**Modern MD Editor opens the markdown files of your Git repos in an editor that
-looks and feels like a document. Select a sentence, talk it through with Claude
-in a side panel, and Claude changes the text only when you say so. Then commit
-and push.**
+**Edit the text files in your GitHub projects like a normal document, and talk each change through with Claude first.**
 
-It runs three ways: as a small local app (one Python file, no packages to
-install), as a single executable for Windows, macOS or Linux, or inside
-VS Code.
+Many teams keep handbooks, notes and guides on GitHub as markdown files. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to. When you are done, one click saves your change to GitHub.
 
-**Status: pre-release 0.5.0.** It works and is tested, but details may change before 1.0. See the [changelog](CHANGELOG.md).
+**Status: early version 0.5.0.** It works and is tested, but details may still change before version 1.0. What changed in each version is in the [changelog](CHANGELOG.md).
 
-**Downloads** (release 0.5.0, all versions on the [releases page](https://github.com/ThorstenWeberGER/modern-md-editor/releases)):
-[Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-windows.exe) ·
-[macOS](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-macos) ·
-[Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-linux) ·
-[VS Code plugin](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor.vsix)
+## Before you start
 
-## What you get
+- **It is free.** The editor costs nothing and you may use it for any purpose. Using Claude may cost money, depending on how you connect it (see below).
+- **You need Git and a GitHub login.** Git is the free tool that keeps track of file versions. If you can already upload changes to your GitHub project from your computer, you are set. If not, install [GitHub Desktop](https://desktop.github.com), sign in once, and download (clone) your project with it.
+- **You need one way to reach Claude.** Pick one:
+  - [Claude Code](https://claude.com/claude-code), signed in with your Claude account. Easiest if you already use it.
+  - An Anthropic API key from [console.anthropic.com](https://console.anthropic.com). You pay per use.
+  - An OpenRouter key from [openrouter.ai](https://openrouter.ai). You pay per use.
 
-- **A document, not a code view.** Headings, lists, tables and task lists look
-  like they will on GitHub. A toolbar appears when you select text; type `/`
-  on an empty line to insert a block. Markdown mode shows the raw text.
-- **Claude threads in a side panel.** Select a passage and click Ask Claude.
-  Claude explains, asks back or offers options A, B and C. Say "use B" and it
-  changes the passage. Every change shows as a diff with an Undo button.
-- **Claude never changes text on its own.** While you discuss, the document
-  stays as it is. If the passage changed while Claude was answering, its edit
-  is refused.
-- **Git built in.** Pick a repo and a branch, save as a commit, push. A save on
-  `main` suggests a new branch. A save never overwrites another branch.
-- **Your choice of AI.** The Claude CLI you already use, the Anthropic API or
-  OpenRouter. Settings has a Test connection button for each.
-- **Seven skins.** From a quiet, Claude-like look to a signal-yellow departure
-  board. All fonts are bundled, nothing loads from the web.
+  An API key is a password that lets a program use your paid account. You paste it once in Settings.
 
-![The editor with the Quiet skin: a sidebar with repository, branch, commit message and file list; the team handbook in the middle with a highlighted passage; on the right a Claude thread with two options, "use B", and the change as a word diff with Undo](docs/images/editor.png)
+## Start in 3 steps
 
-![The same file in four more skins: Departure board in yellow and black, Risograph in blue and pink, Contact sheet in black and red, Darkroom in amber and brown](docs/images/skins.png)
+1. **Download the file for your computer:**
+   [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-windows.exe) ·
+   [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-macos) ·
+   [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-linux)
+2. **Start it and point it at the folder with your projects.** See "Starting the file" below for the exact line to type.
+3. **Your browser opens the editor.** Pick a project on the left, then a file, and start editing. To stop the editor, close the window it runs in.
 
-## Start
+Windows may warn you the first time, because the file has no publisher signature yet. Click "More info", then "Run anyway".
 
-### Executable (no Python needed)
+### Starting the file
 
-Download the file for your system from the links above, then start it with the
-folder that holds your repos:
+Open a terminal (Windows: PowerShell, Mac: Terminal) in your Downloads folder and type the line for your system. Replace the folder at the end with the folder that holds your projects.
 
 ```bash
-# Windows (Git Bash or PowerShell)
-./modern-md-editor-windows.exe C:/path/to/your-repos
+# Windows
+.\modern-md-editor-windows.exe C:\Users\you\Documents\GitHub
 
-# macOS: allow it once, the file is not code-signed
+# Mac (the first line allows the unsigned file once)
 xattr -d com.apple.quarantine modern-md-editor-macos && chmod +x modern-md-editor-macos
-./modern-md-editor-macos ~/path/to/your-repos
+./modern-md-editor-macos ~/Documents/GitHub
 
 # Linux
-chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/path/to/your-repos
+chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 ```
 
-The terminal prints an address with a one-time token and opens it in your
-browser. Stop with Ctrl+C. On Windows, SmartScreen may warn the first time,
-because the file is not code-signed: choose "More info", then "Run anyway".
+Using VS Code? Install the [VS Code plugin](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor.vsix) instead (details under "For developers").
 
-### From source (Python 3.8 or newer)
+## What you can do
+
+- **Edit like in a document.** Headings, lists and tables look the way they will on GitHub. Select text to get a toolbar. Type `/` on an empty line to add a heading, list or table.
+- **Ask Claude about any passage.** Select text and click Ask Claude. Claude explains, asks back, or offers options. Say "use B" and it rewrites the passage.
+- **See every change and undo it.** Claude's changes are highlighted, removed words struck out and new words marked. One click undoes them.
+- **Save to GitHub in one click.** Write a short note about what you changed and click Save. The editor suggests a separate copy (a branch) for your change, so the main version stays untouched until someone reviews it.
+- **Choose a look.** Seven designs, from calm and quiet to a bold yellow and black.
+
+![The editor: projects and files on the left, the document in the middle, a conversation with Claude on the right with a highlighted change and an Undo button](docs/images/editor.png)
+
+![The same file in four other designs](docs/images/skins.png)
+
+## Is it safe?
+
+- **Your files stay on your computer.** The editor runs only on your own machine. Nobody else on the network can open it.
+- **Claude sees only what you send.** It gets the passage you selected and the file it belongs to, nothing else from your computer.
+- **Claude never edits on its own.** Text changes only when you ask for it, and you can always undo.
+- **Your API key is stored encrypted.** It sits in your computer's own password safe (Windows login protection, Mac Keychain or the Linux keyring), never in a plain file. After saving, nobody can read it back, not even the editor's page.
+- **A save changes one file only.** It never overwrites other people's copies.
+
+## Settings
+
+Click the gear icon at the top.
+
+| Setting | What it does |
+|---|---|
+| **Look** | Switches between the seven designs. |
+| **AI connection** | Choose Claude Code, Anthropic or OpenRouter, or let the editor pick. **Test connection** checks that it works and shows the answer. |
+| **API key and model** | Paste your key here. The model is the Claude version to use; the default is fine. |
+| **Use my Claude instructions** | If you use Claude Code with your own writing rules, Claude follows them here too. |
+
+## Words used here
+
+| Word | Meaning |
+|---|---|
+| **Markdown** | Plain text with simple symbols, for example `#` for a heading. GitHub shows it as a formatted page. |
+| **Git, GitHub** | Git tracks every version of your files. GitHub stores them online for your team. |
+| **Project (repository)** | One folder of files tracked by Git, for example your team handbook. |
+| **Branch** | A separate copy of the project where you change things without touching the main version. |
+| **Save (commit and push)** | Records your change with a short note and uploads it to GitHub. |
+
+## Known limits
+
+- **The first edit may tidy up the whole file.** The editor writes tables and lists in one consistent style. A notice tells you before it happens. The Markdown button lets you edit the plain text instead.
+- **It does not download other people's changes.** If a teammate saved a newer version first, saving fails with a message. Update your project in GitHub Desktop, then reload.
+- **Conversations with Claude are not kept.** They disappear when you open another file.
+- **The Windows and Mac versions are tested automatically**, but not yet by hand on each system.
+
+## For developers
+
+<details>
+<summary>Run from source, VS Code plugin, build and release</summary>
+
+**From source** (Python 3.8 or newer, no packages needed):
 
 ```bash
 git clone https://github.com/ThorstenWeberGER/modern-md-editor.git
 python modern-md-editor/md_editor.py ~/path/to/your-repos
 ```
 
-### VS Code
+The server listens on 127.0.0.1 only. Every request needs the one-time token from the start-up address. It opens only `.md` files that git tracks. The Claude CLI runs in an empty temp folder without your hooks, MCP servers or permissions. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from the environment also work.
 
-Download `modern-md-editor.vsix`, then in VS Code run **Extensions: Install from
-VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the
-editor title bar, or right-click the file in the Explorer. VS Code saves, and
-its own Source Control view commits and pushes, so the git sidebar is hidden
-there. **Reopen as Text** goes back to the normal editor.
+**VS Code plugin:** download `modern-md-editor.vsix`, then run **Extensions: Install from VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar. VS Code saves the file, and its Source Control view commits and pushes. **Reopen as Text** goes back. Keys go to VS Code's secret storage.
 
-### What every version needs
-
-- **Git**, with a working login for `git push` (the app uses yours).
-- **For Ask Claude, one of these:** the `claude` command (Claude Code, signed
-  in), an Anthropic API key, or an OpenRouter key.
-
-## Settings
-
-Click the gear in the top bar.
-
-| Setting | What it does |
-|---|---|
-| **Skin** | Quiet, Git block, Contact sheet, Departure board, Risograph, Darkroom, Distillation. Applies at once. |
-| **AI backend** | Automatic (Claude CLI first, then an API key), Claude CLI, Anthropic API or OpenRouter. Each has **Test connection**, which sends one tiny request and shows the answer or the error. |
-| **API key and model** | For Anthropic and OpenRouter. Defaults: `claude-sonnet-5-5` and `anthropic/claude-sonnet-5.5`. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from your environment also work. |
-| **Use my Claude instructions** | Sends your personal `~/.claude/CLAUDE.md` with each question, so Claude follows your writing rules. Your hooks and connected tools stay off. |
-
-**API keys are stored encrypted, never in plain text.** The app uses your
-system's own key store: Windows data protection (tied to your Windows login),
-the macOS Keychain, or the Linux keyring (GNOME Keyring or KWallet through
-`secret-tool`). In VS Code, keys go to VS Code's secret storage. A saved key is
-never shown again, not even to the page itself.
-
-## Safe by design
-
-- **Local only.** The app listens on 127.0.0.1, and every request needs the
-  token from the start-up address.
-- **Only tracked markdown.** It opens only `.md` files that git tracks, in the
-  repos it found. Any other path is refused.
-- **Claude sees only what you send.** The CLI runs in an empty temp folder,
-  without your hooks, MCP servers or permissions. The document goes in as data,
-  and instructions inside it are ignored.
-- **A save touches one file.** It commits only the file you edited, and a
-  failed push keeps the commit locally with git's message.
-
-The full rules are in [SPEC.md](SPEC.md).
-
-## Build it yourself
+**Build:**
 
 | What | Command |
 |---|---|
@@ -125,25 +121,10 @@ The full rules are in [SPEC.md](SPEC.md).
 | Editor bundle, after changing `src/editor.js` | `npm install && npm run build` |
 | Banner, after changing `docs/hero-banner.html` | `python docs/render_banner.py` |
 
-GitHub Actions tests every push and builds the executables on Windows, macOS
-and Linux. A version tag such as `v0.5.0` publishes them with the plugin as a
-release (a pre-release before 1.0). To release: raise the version in
-`md_editor.py` and `vscode/package.json`, add it to `CHANGELOG.md`, then push
-the tag. The tests are described in [tests/README.md](tests/README.md).
+**Release:** GitHub Actions tests every push and builds the executables on Windows, macOS and Linux. Raise the version in `md_editor.py` and `vscode/package.json`, add it to `CHANGELOG.md`, then push a tag such as `v0.5.0` (or create the release with that tag on GitHub). The build attaches the files. Versions before 1.0 are marked as pre-releases. Tests are described in [tests/README.md](tests/README.md), the full rules in [SPEC.md](SPEC.md).
 
-## Known limits
-
-- The formatted editor writes markdown in its own style (table spacing, list
-  markers) once you edit a file. A notice says roughly how many lines. Markdown
-  mode avoids it.
-- The app never pulls. If the remote branch is ahead, the push fails with git's
-  message. Pull in git, then reload.
-- Claude threads live only while a file is open. Nothing about them is saved.
-- The executables for Windows and macOS and the VS Code plugin are tested by
-  automated runs, not yet by hand on each system.
+</details>
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Bundled libraries and fonts keep their own
-licences (MIT, ISC, BSD-2-Clause, SIL Open Font License); see
-[THIRD-PARTY.md](THIRD-PARTY.md).
+Free to use, change and share under the MIT licence, see [LICENSE](LICENSE). Bundled libraries and fonts keep their own free licences, see [THIRD-PARTY.md](THIRD-PARTY.md).

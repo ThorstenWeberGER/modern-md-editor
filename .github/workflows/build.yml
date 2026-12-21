@@ -106,4 +106,11 @@ jobs:
           TAG="${{ github.ref_name }}"
           PRE=""
           case "$TAG" in v0.*|*-*) PRE="--prerelease" ;; esac
-          gh release create "$TAG" files/* --repo "${{ github.repository }}" --title "Modern MD Editor ${TAG#v}" --generate-notes $PRE
+          REPO="${{ github.repository }}"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            # Release made by hand on GitHub: attach the files to it.
+            gh release upload "$TAG" files/* --repo "$REPO" --clobber
+            [ -n "$PRE" ] && gh release edit "$TAG" --repo "$REPO" --prerelease
+          else
+            gh release create "$TAG" files/* --repo "$REPO" --title "Modern MD Editor ${TAG#v}" --generate-notes $PRE
+          fi
