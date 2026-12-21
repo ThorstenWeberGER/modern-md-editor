@@ -1,7 +1,7 @@
 # Modern MD Editor: Spec (0.5.0)
 
 ## Goal
-Open markdown files from local Git repos, edit them in a Docs-style formatted editor, and save them back as a commit pushed to GitHub. Discuss any passage with Claude in a side panel, and let Claude change it when you say so.
+Open markdown files from local Git repos or plain folders, edit them in a Docs-style formatted editor, and save them: in a Git repo as a commit pushed to GitHub, in a plain folder straight to disk. Discuss any passage with Claude in a side panel, and let Claude change it when you say so.
 
 ## Three ways to run it
 - **Local app:** `python md_editor.py <folder>` starts a local server and opens the browser. Python standard library only.
@@ -14,8 +14,9 @@ Open markdown files from local Git repos, edit them in a Docs-style formatted ed
 - Versions before 1.0.0 are published as GitHub pre-releases.
 
 ## Scope
-- Repos: all Git repos found directly inside one parent folder (the folder given at start). More repos can be added from inside the app by cloning from GitHub.
-- Only tracked `*.md` files.
+- Repos: all Git repos found directly inside one parent folder (the folder given at start), or that folder itself. More repos can be added from inside the app by cloning from GitHub.
+- Local folders (no Git): when the start folder is not a Git repo, each subfolder without Git that holds `.md` files, and the start folder itself if it has `.md` files directly in it.
+- In a Git repo: only tracked `*.md` files. In a local folder: `*.md` files in it and its subfolders. Skipped: hidden files and folders, `node_modules`, `__pycache__`, `venv`, `site-packages`, nested Git repos, links. The start folder as a local folder lists only its own files (its subfolders are listed separately). At most 2000 files per folder.
 - Save = commit on the current branch, or on a new branch created from it, then push. No pull request.
 
 ## Layout
@@ -48,6 +49,13 @@ Open markdown files from local Git repos, edit them in a Docs-style formatted ed
 - **Other settings** (backend, models): a JSON file in the user's config folder (`%APPDATA%\modern-md-editor\config.json` on Windows, `~/.config/modern-md-editor/config.json` elsewhere, or `MDE_CONFIG_DIR`), readable by the user only. In VS Code: the plugin's state.
 - Every skin keeps text contrast at 4.5:1 or more and a visible focus ring. All fonts are bundled in `static/fonts/` (SIL Open Font License); a skin loads only its own fonts.
 
+## Local folders
+- Listed under "Local folders" in the picker (under "Git repos" for repos, when both exist).
+- Branch, Fetch, New branch and Commit message are hidden. A note says Save writes the file on this computer. The button reads Save.
+- **Save** writes the file in place, keeping its BOM and line endings. It writes a temp file next to it and swaps it in, so the file is never half written.
+- **Outside changes are never overwritten.** Opening a file returns a `version` (SHA-256 of the bytes). Save sends it back and is refused with 409 if the file on disk differs. The editor shows the reason; the user reopens the file.
+- No Git commands run for a local folder. In VS Code, any `.md` file opens the same way, with or without Git; VS Code saves it.
+
 ## Repos and branches
 - **Repo picker** lists the discovered repos. Add repo takes `owner/name`, `https://github.com/owner/name` or `git@github.com:owner/name` and clones it into the parent folder with the user's git login. Other hosts are refused. An existing folder name is refused.
 - **Branch picker** shows local branches, then remote branches that are not checked out yet. Fetch updates the remote list. Choosing a branch checks it out (a remote-only branch gets a local tracking branch) and reloads the file list.
@@ -74,8 +82,8 @@ Open markdown files from local Git repos, edit them in a Docs-style formatted ed
 
 ## Rules
 - **Local only.** Binds to 127.0.0.1. Every API call needs the token printed at start. The page's Content-Security-Policy allows scripts, styles, fonts and requests from the app itself only. Host header must be localhost or 127.0.0.1.
-- **Path safety.** A request names a repo from the discovered list and a path from `git ls-files '*.md'`. Anything else is refused.
-- **No silent damage.** A repo file is only written on Save. Save commits only that file. The app writes nothing else except its own settings file.
+- **Path safety.** A request names a repo or local folder from the discovered list (a plain folder name inside the start folder) and a path from its file list (`git ls-files '*.md'`, or the local folder listing above). Anything else is refused.
+- **No silent damage.** A file is only written on Save. In a repo, Save commits only that file. In a local folder, Save is refused if the file changed on disk since it was opened. The app writes nothing else except its own settings file.
 - **Keys stay encrypted and local.** API keys are stored only in the system's encrypted key store (see AI backend), never in plain text, are never sent to the page, and go only to the provider they belong to.
 - **Failed push.** The commit stays local, the UI says the push failed and shows git's message.
 - **Git never waits for typed input.** HTTPS prompts are off (a credential manager window still works). SSH runs in batch mode (`-o BatchMode=yes`, added to the user's own `core.sshCommand` if set), so a key with a passphrase that is not in ssh-agent fails at once with git's message instead of hanging.
@@ -84,13 +92,13 @@ Open markdown files from local Git repos, edit them in a Docs-style formatted ed
 ## API
 | Call | Purpose |
 | --- | --- |
-| GET `/api/repos` | Repos with current branch |
-| GET `/api/files?repo=` | Tracked markdown paths |
-| GET `/api/file?repo=&path=` | File content (LF-normalised) |
+| GET `/api/repos` | Repos with current branch, and local folders (`local: true`) |
+| GET `/api/files?repo=` | Tracked markdown paths, or the markdown files of a local folder |
+| GET `/api/file?repo=&path=` | File content (LF-normalised) and `version` |
 | GET `/api/branches?repo=&fetch=1` | Current, local and remote-only branches (`fetch=1` runs `git fetch --prune origin` first) |
 | POST `/api/checkout` | Switch branch |
 | POST `/api/clone` | Clone a GitHub repo into the parent folder |
-| POST `/api/save` | Write, commit, push |
+| POST `/api/save` | Repo: write, commit, push. Local folder: write after the `version` check |
 | GET `/api/settings` | Backend, models, whether each key is set (never the key), the key store and any key store error |
 | POST `/api/settings` | Change backend, save or remove a key, change a model |
 | POST `/api/settings/test` | Send one tiny request to `cli`, `anthropic` or `openrouter`; returns `ok` with the answer and seconds, or the error |
@@ -121,4 +129,5 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 7. In Settings, test the Claude CLI, save an OpenRouter key and test it; the key is never shown again.
 8. Open a `.md` file with the VS Code plugin, edit it, save with Ctrl+S, and see VS Code's git view show the change.
 9. The executable for each system starts and serves the app.
-10. A path outside the repo, a bad token, a non-GitHub clone URL, or a checkout with uncommitted changes is refused.
+10. Open a file in a folder without Git, save it, and see the file change on disk. A save after another program changed the file is refused.
+11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, or a checkout with uncommitted changes is refused.

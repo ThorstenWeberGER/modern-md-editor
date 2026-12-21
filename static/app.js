@@ -9,7 +9,7 @@
     { id: 'quote', label: 'Quote' }, { id: 'codeblock', label: 'Code block' }, { id: 'table', label: 'Table' }, { id: 'hr', label: 'Divider' },
   ];
 
-  const S = { repo: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };
+  const S = { repo: '', local: false, version: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };
   const slash = { info: null, items: [], idx: 0, shownKey: '', dismissed: '' };
   let ed = null;
   let dirtyTimer = null;
@@ -255,10 +255,16 @@
     const repos = await api('/api/repos');
     const sel = $('repo');
     sel.textContent = '';
-    for (const r of repos) {
-      const o = document.createElement('option');
-      o.value = r.name; o.textContent = r.name;
-      sel.appendChild(o);
+    const both = repos.some((r) => r.local) && repos.some((r) => !r.local);
+    for (const [label, local] of [['Git repos', false], ['Local folders', true]]) {
+      const list = repos.filter((r) => !!r.local === local);
+      if (!list.length) continue;
+      const parent = both ? sel.appendChild(Object.assign(document.createElement('optgroup'), { label })) : sel;
+      for (const r of list) {
+        const o = document.createElement('option');
+        o.value = r.name; o.textContent = r.name;
+        parent.appendChild(o);
+      }
     }
     if (repos.length) await selectRepo(select && repos.some((r) => r.name === select) ? select : repos[0].name);
   }
@@ -268,8 +274,16 @@
     closeFile();
     const j = await api('/api/files?repo=' + encodeURIComponent(name));
     S.files = j.files;
+    showLocal(!!j.local);
     renderFiles();
-    await loadBranches(false);
+    if (!S.local) await loadBranches(false);
+  }
+  // Local folders have no Git: no branch, no commit message, Save writes the file.
+  function showLocal(local) {
+    S.local = local;
+    $('git-only').hidden = local;
+    $('local-note').hidden = !local;
+    $('save').textContent = local ? 'Save' : 'Save and push';
   }
   function renderFiles() {
     const q = $('filter').value.trim().toLowerCase();
@@ -309,8 +323,9 @@
     try {
       const j = await api('/api/file?repo=' + encodeURIComponent(S.repo) + '&path=' + encodeURIComponent(path));
       S.path = path;
+      S.version = j.version || '';
       $('path').textContent = path;
-      renderBranch(j.branch);
+      if (!S.local) renderBranch(j.branch);
       showContent(j.content);
       setStatus('');
       $('canvas').scrollTop = 0;
@@ -360,9 +375,16 @@
     const content = fullText();
     try {
       const r = await api('/api/save', {
-        repo: S.repo, path: S.path, content,
+        repo: S.repo, path: S.path, content, version: S.version,
         message: $('message').value, new_branch: $('newbranch').value,
       });
+      if (r.local) {
+        setStatus(r.saved ? 'Saved.' : r.message, r.saved ? 'ok' : '');
+        if (r.version) S.version = r.version;
+        S.baseline = content;
+        checkDirty();
+        return;
+      }
       if (!r.committed) {
         setStatus(r.message, '');
       } else if (r.pushed) {

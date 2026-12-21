@@ -11,7 +11,7 @@
   <aside class="side">
     <section class="git" aria-label="Repository and Git">
       <strong class="brand">Modern <br>MD Editor</strong>
-      <label class="lbl" for="repo">Repository</label>
+      <label class="lbl" for="repo">Repo or folder</label>
       <div class="inline">
         <select id="repo"></select>
         <button id="add-repo" type="button" title="Clone a repo from GitHub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
@@ -20,6 +20,7 @@
         <input id="clone-url" type="text" placeholder="owner/name or GitHub URL" aria-label="Repository to clone" autocomplete="off">
         <button id="clone-go" type="button" class="accent">Clone</button>
       </div>
+      <div id="git-only" class="git-only">
       <label class="lbl" for="branch">Branch</label>
       <div class="inline">
         <select id="branch" title="Current branch"></select>
@@ -27,6 +28,8 @@
       </div>
       <input id="newbranch" type="text" placeholder="New branch (optional)" aria-label="New branch name" autocomplete="off">
       <input id="message" type="text" placeholder="Commit message" aria-label="Commit message" autocomplete="off">
+      </div>
+      <p id="local-note" class="local-note" hidden>Local folder without Git. Save writes the file on this computer.</p>
       <button id="save" type="button" class="accent" disabled>Save and push</button>
       <p id="status" class="status" role="status"></p>
     </section>

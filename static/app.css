@@ -392,3 +392,9 @@ html[data-skin="distill"] .t-quote { font-family: "Newsreader", serif; }
   .claude { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* local folders: no Git controls */
+.git-only { display: contents; }
+.git-only[hidden] { display: none; }
+.local-note { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+html[data-skin="git"] .git .local-note { color: #c7ccff; }

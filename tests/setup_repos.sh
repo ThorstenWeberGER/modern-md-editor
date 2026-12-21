@@ -9,6 +9,13 @@ mkdir docs && printf '# Guide\r\n\r\nWindows line endings.\r\n\r\nSecond paragra
 printf '# Html page\n\n<!-- keep me -->\n\n<div align="center">hi</div>\n' > docs/html.md
 git add README.md docs && git commit -qm init && git push -q -u origin main 2>/dev/null; echo untracked > untracked.md; echo "not markdown" > notes.txt
 cd ../beta && git checkout -q -b main 2>/dev/null; printf '# Beta\n\nHello beta.\n' > beta.md; git add . && git commit -qm init && git push -q -u origin main 2>/dev/null
+# local folder without Git: notes/ (and a folder without markdown, which is not listed)
+mkdir -p /tmp/mdtest/work/notes/sub /tmp/mdtest/work/notes/.hidden /tmp/mdtest/work/notes/node_modules /tmp/mdtest/work/pics
+printf '# Plan\r\n\r\nLocal text.\r\n' > /tmp/mdtest/work/notes/plan.md
+printf '# Idea\n\nSub folder.\n' > /tmp/mdtest/work/notes/sub/idea.md
+echo hidden > /tmp/mdtest/work/notes/.hidden/x.md; echo dep > /tmp/mdtest/work/notes/node_modules/y.md
+echo "not markdown" > /tmp/mdtest/work/notes/todo.txt; echo img > /tmp/mdtest/work/pics/a.png
+ln -s ../alpha/README.md /tmp/mdtest/work/notes/link.md
 echo repos ready
 # clone fixture: remotes/o/gamma.git (owner "o"), reachable as https://github.com/o/gamma via insteadOf
 mkdir -p /tmp/mdtest/remotes/o && git init -q --bare /tmp/mdtest/remotes/o/gamma.git && git --git-dir=/tmp/mdtest/remotes/o/gamma.git symbolic-ref HEAD refs/heads/main

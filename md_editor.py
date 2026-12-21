@@ -8,6 +8,7 @@ __version__ = "0.5.0"  # keep equal to vscode/package.json and the top entry of 
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -91,22 +92,86 @@ def setup_ssh_batch_mode(root):
     GIT_ENV["GIT_SSH_COMMAND"] = (cmd or "ssh") + " -o BatchMode=yes"
 
 
+SKIP_DIRS = {"node_modules", "__pycache__", "venv", "site-packages"}
+MAX_LOCAL_FILES = 2000
+
+
+def is_local(path):
+    """A folder without Git: files are saved straight to disk."""
+    return not (path / ".git").exists()
+
+
+def local_md(folder, top_only=False):
+    """Markdown files in a folder without Git. Skips hidden and tool folders, nested repos and links."""
+    out = []
+    for cur, dirs, files in os.walk(folder):
+        dirs[:] = [] if top_only else sorted(
+            d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS and not (Path(cur) / d / ".git").exists()
+            and not os.path.islink(os.path.join(cur, d)))
+        for f in sorted(files):
+            full = os.path.join(cur, f)
+            if f.lower().endswith(".md") and not f.startswith(".") and not os.path.islink(full):
+                out.append(Path(full).relative_to(folder).as_posix())
+                if len(out) >= MAX_LOCAL_FILES:
+                    return out
+    return out
+
+
+def has_md(folder):
+    for cur, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
+        if any(f.lower().endswith(".md") for f in files):
+            return True
+    return False
+
+
+def folder_kind(root, d):
+    """'git', 'local' or None for a folder directly in the start folder (or the start folder itself)."""
+    if d == root:
+        if (root / ".git").exists():
+            return "git"
+        return "local" if any(f.is_file() and f.suffix.lower() == ".md" for f in root.iterdir()) else None
+    if not d.is_dir() or d.is_symlink() or d.name.startswith(".") or d.name in SKIP_DIRS:
+        return None
+    if (d / ".git").exists():
+        return "git"
+    return "local" if not (root / ".git").exists() and has_md(d) else None
+
+
 def discover_repos():
+    """Git repos (the start folder and its subfolders with .git) and local folders (subfolders without Git
+    that hold markdown files, and the start folder itself if it is not a repo and has markdown files)."""
     root = STATE["root"]
-    repos = {}
-    if (root / ".git").exists():
-        repos[root.name] = root
+    repos = {root.name: root} if folder_kind(root, root) else {}
     for d in sorted(root.iterdir(), key=lambda x: x.name.lower()):
-        if d.is_dir() and (d / ".git").exists():
+        if d.name not in repos and folder_kind(root, d):
             repos[d.name] = d
     return repos
 
 
 def get_repo(name):
-    repos = discover_repos()
-    if name not in repos:
+    """The folder for a name from /api/repos, checked without scanning every folder again."""
+    root = STATE["root"]
+    if not isinstance(name, str) or name in ("", ".", "..") or Path(name).name != name or "\\" in name:
         raise ApiError(404, "Unknown repo")
-    return repos[name]
+    if name == root.name and folder_kind(root, root):
+        return root
+    if folder_kind(root, root / name):
+        return root / name
+    raise ApiError(404, "Unknown repo")
+
+
+def get_git_repo(name):
+    repo = get_repo(name)
+    if is_local(repo):
+        raise ApiError(400, "This is a local folder without Git")
+    return repo
+
+
+def md_files(repo):
+    if is_local(repo):
+        return local_md(repo, top_only=repo == STATE["root"])
+    return tracked_md(repo)
 
 
 def current_branch(repo):
@@ -120,8 +185,9 @@ def tracked_md(repo):
 
 
 def resolve_file(repo, rel):
-    if not isinstance(rel, str) or rel not in set(tracked_md(repo)):
-        raise ApiError(404, "File is not a tracked .md file in this repo")
+    if not isinstance(rel, str) or rel not in set(md_files(repo)):
+        raise ApiError(404, "File is not a .md file in this folder" if is_local(repo)
+                       else "File is not a tracked .md file in this repo")
     full = repo / rel
     real_repo = os.path.realpath(repo)
     real_file = os.path.realpath(full)
@@ -133,12 +199,15 @@ def resolve_file(repo, rel):
 # ------------------------------------------------------------------ API calls
 
 def api_repos(_q):
-    return [{"name": n, "branch": current_branch(p)} for n, p in discover_repos().items()]
+    return [{"name": n, "local": True} if is_local(p) else {"name": n, "branch": current_branch(p), "local": False}
+            for n, p in discover_repos().items()]
 
 
 def api_files(q):
     repo = get_repo(q.get("repo", [""])[0])
-    return {"files": tracked_md(repo), "branch": current_branch(repo)}
+    if is_local(repo):
+        return {"files": md_files(repo), "local": True}
+    return {"files": tracked_md(repo), "branch": current_branch(repo), "local": False}
 
 
 def api_file(q):
@@ -149,7 +218,12 @@ def api_file(q):
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ApiError(415, "File is not valid UTF-8")
-    return {"content": text.replace("\r\n", "\n"), "branch": current_branch(repo)}
+    out = {"content": text.replace("\r\n", "\n"), "version": hashlib.sha256(raw).hexdigest()}
+    if is_local(repo):
+        out["local"] = True
+    else:
+        out["branch"] = current_branch(repo)
+    return out
 
 
 def valid_branch_name(repo, name):
@@ -158,7 +232,7 @@ def valid_branch_name(repo, name):
 
 
 def api_branches(q):
-    repo = get_repo(q.get("repo", [""])[0])
+    repo = get_git_repo(q.get("repo", [""])[0])
     out = {}
     if q.get("fetch", [""])[0] == "1":
         f = git(repo, "fetch", "--prune", "origin", check=False, timeout=90)
@@ -172,7 +246,7 @@ def api_branches(q):
 
 
 def api_checkout(d):
-    repo = get_repo(d.get("repo", ""))
+    repo = get_git_repo(d.get("repo", ""))
     branch = (d.get("branch") or "").strip()
     if not valid_branch_name(repo, branch):
         raise ApiError(400, "Not a valid branch name")
@@ -214,12 +288,44 @@ def api_clone(d):
     return {"name": name}
 
 
+def file_bytes(old, content):
+    """The new file content, keeping the old file's BOM and line endings."""
+    text = content.replace("\r\n", "\n")
+    if not text.endswith("\n"):
+        text += "\n"
+    if b"\r\n" in old:
+        text = text.replace("\n", "\r\n")
+    return (b"\xef\xbb\xbf" if old.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8")
+
+
+def save_local(full, data, old, version):
+    """Write a file in a local folder. Refuses if another program changed it since it was opened."""
+    if version and hashlib.sha256(old).hexdigest() != version:
+        raise ApiError(409, "The file was changed by another program since you opened it. "
+                            "Copy your text, reopen the file, and apply your change again.")
+    if data == old:
+        return {"saved": False, "local": True, "message": "No changes to save"}
+    tmp = full.with_name(f".{full.name}.mde-tmp")
+    tmp.write_bytes(data)
+    try:
+        shutil.copymode(full, tmp)
+        os.replace(tmp, full)  # whole file or nothing, even if the computer stops mid-save
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return {"saved": True, "local": True, "version": hashlib.sha256(data).hexdigest()}
+
+
 def api_save(d):
     repo = get_repo(d.get("repo", ""))
     full = resolve_file(repo, d.get("path", ""))
     content = d.get("content")
     if not isinstance(content, str):
         raise ApiError(400, "content missing")
+    if is_local(repo):
+        with SAVE_LOCK:
+            old = full.read_bytes()
+            return save_local(full, file_bytes(old, content), old, d.get("version"))
     message = (d.get("message") or "").strip() or "Update " + d["path"]
     new_branch = (d.get("new_branch") or "").strip()
 
@@ -236,14 +342,7 @@ def api_save(d):
             raise ApiError(400, "Detached HEAD: enter a new branch name to save.")
 
         old = full.read_bytes()
-        bom = old.startswith(b"\xef\xbb\xbf")
-        crlf = b"\r\n" in old
-        text = content.replace("\r\n", "\n")
-        if not text.endswith("\n"):
-            text += "\n"
-        if crlf:
-            text = text.replace("\n", "\r\n")
-        data = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
+        data = file_bytes(old, content)
         if data == old:
             return {"committed": False, "message": "No changes to save", "branch": branch}
 
@@ -744,8 +843,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Edit tracked markdown files in local Git repos.")
-    ap.add_argument("root", nargs="?", default=".", help="folder that contains your repos")
+    ap = argparse.ArgumentParser(description="Edit markdown files in local Git repos and plain folders.")
+    ap.add_argument("root", nargs="?", default=".", help="folder with your repos or markdown files")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--version", action="version", version=f"Modern MD Editor {__version__}")
@@ -759,7 +858,7 @@ def main():
     setup_ssh_batch_mode(root)
     repos = discover_repos()
     if not repos:
-        raise SystemExit(f"No Git repos found in {root} (looked for folders with .git)")
+        raise SystemExit(f"No Git repos or markdown files found in {root}")
 
     server = None
     for port in range(args.port, args.port + 10):
@@ -773,7 +872,12 @@ def main():
 
     url = f"http://127.0.0.1:{server.server_address[1]}/?t={STATE['token']}"
     print(f"Modern MD Editor {__version__}", flush=True)
-    print(f"Found {len(repos)} repo(s): {', '.join(repos)}", flush=True)
+    git_n = [n for n, p in repos.items() if not is_local(p)]
+    local_n = [n for n, p in repos.items() if is_local(p)]
+    if git_n:
+        print(f"Found {len(git_n)} Git repo(s): {', '.join(git_n)}", flush=True)
+    if local_n:
+        print(f"Found {len(local_n)} local folder(s): {', '.join(local_n)}", flush=True)
     print(f"Open: {url}", flush=True)
     print("Stop with Ctrl+C.", flush=True)
     if not args.no_browser:

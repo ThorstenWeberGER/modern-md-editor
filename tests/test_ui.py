@@ -40,7 +40,22 @@ try:
     expect(pg.locator("#status")).to_contain_text("Cloned gamma"); check("cloned repo selected, its file listed", pg.locator("#repo").input_value()=="gamma" and pg.locator("#files li").all_inner_texts()==["gamma.md"])
     pg.click("#add-repo"); pg.fill("#clone-url","https://evil.example.com/a/b"); pg.click("#clone-go"); expect(pg.locator("#status")).to_contain_text("Use owner/name")
     pg.fill("#clone-url",""); pg.click("#add-repo"); check("add row toggles closed", pg.locator("#add-row").is_hidden())
+    # --- local folder without Git
+    groups=pg.eval_on_selector_all("#repo optgroup","els=>els.map(e=>e.label)")
+    check("repo list groups Git repos and local folders", groups==["Git repos","Local folders"], groups)
+    pg.select_option("#repo","notes"); expect(pg.locator("#files li")).to_have_count(2)
+    check("local folder: Git controls hidden, plain Save", pg.locator("#branch").is_hidden() and pg.locator("#message").is_hidden() and pg.locator("#local-note").is_visible() and pg.locator("#save").inner_text()=="Save")
+    pg.locator("#files li",has_text="plan.md").click(); expect(pg.locator("#editor h1")).to_have_text("Plan")
+    pg.locator("#editor p").first.click(); pg.keyboard.press("End"); pg.keyboard.type(" Added.")
+    expect(pg.locator("#state")).to_have_text("Unsaved changes"); pg.click("#save"); expect(pg.locator("#status")).to_have_text("Saved.")
+    check("local save wrote the file with CRLF", open(f"{ROOT}/notes/plan.md","rb").read().endswith(b"Local text. Added.\r\n"), open(f"{ROOT}/notes/plan.md","rb").read())
+    pg.locator("#editor p").first.click(); pg.keyboard.press("End"); pg.keyboard.type(" Second."); pg.click("#save"); expect(pg.locator("#status")).to_have_text("Saved.")
+    check("second local save works (version updated)", b"Added. Second." in open(f"{ROOT}/notes/plan.md","rb").read())
+    open(f"{ROOT}/notes/plan.md","ab").write(b"\r\nOther program.\r\n")
+    pg.locator("#editor p").first.click(); pg.keyboard.press("End"); pg.keyboard.type(" Third."); pg.click("#save"); expect(pg.locator("#status")).to_contain_text("changed by another program")
+    check("outside change not overwritten", b"Other program." in open(f"{ROOT}/notes/plan.md","rb").read() and b"Third." not in open(f"{ROOT}/notes/plan.md","rb").read())
     pg.select_option("#repo","alpha"); expect(pg.locator("#files li").first).to_be_visible()
+    check("Git repo: Git controls back", pg.locator("#branch").is_visible() and pg.locator("#local-note").is_hidden() and pg.locator("#save").inner_text()=="Save and push")
     pg.locator("#files li",has_text="README.md").click(); expect(pg.locator("#editor h1")).to_have_text("Alpha readme")
     check("render: em, list, no front matter", pg.locator("#editor em").inner_text()=="text" and pg.locator("#editor li").count()==2 and "title: Hello" not in pg.locator("#editor").inner_text())
     # --- selection toolbar
@@ -171,8 +186,9 @@ try:
     expect(pg.locator(".thread.on .msg.from-claude:not(.thinking)")).to_have_count(1)
     check("personal off is sent", len(asks)>n and asks[-1].get("personal") is False, asks[-1:])
     pg.screenshot(path=os.path.join(os.environ.get("TMPDIR","/tmp"),"mde_skin.png"))
-    other=[e for e in errs if "status of 400" not in e]; refused=len(errs)-len(other)
-    check("no console/page errors (one intended 400: refused clone URL)", not other and refused==1, errs)
+    other=[e for e in errs if "status of 400" not in e and "status of 409" not in e]
+    check("no console/page errors (intended: one 400 for the refused clone URL, one 409 for the outside change)",
+          not other and sum("status of 400" in e for e in errs)==1 and sum("status of 409" in e for e in errs)==1, errs)
     b.close()
 finally:
   srv.terminate()

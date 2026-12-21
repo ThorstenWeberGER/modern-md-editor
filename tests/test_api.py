@@ -34,7 +34,7 @@ def check(name, cond, extra=""):
 def git(repo, *a): return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, env=env).stdout.strip()
 
 try:
-    s, j = call("/api/repos"); check("repos listed", s == 200 and [r["name"] for r in j] == ["alpha", "beta"] and j[0]["branch"] == "main", j)
+    s, j = call("/api/repos"); check("repos and local folders listed", s == 200 and [(r["name"], r["local"]) for r in j] == [("alpha", False), ("beta", False), ("notes", True)] and j[0]["branch"] == "main", j)
     s, j = call("/api/files?repo=alpha"); check("only tracked md", j.get("files") == ["README.md", "docs/guide.md", "docs/html.md"], j)
     s, j = call("/api/file?repo=alpha&path=docs/guide.md"); check("crlf normalised to lf", "\r" not in j["content"] and j["content"].startswith("# Guide\n"), j)
     s, j = call("/api/file?repo=alpha&path=README.md"); check("front matter kept in content", j["content"].startswith("---\ntitle: Hello"), j)
@@ -47,6 +47,23 @@ try:
     c = http.client.HTTPConnection("127.0.0.1", 8890); c.request("GET", "/"); r = c.getresponse(); check("index needs token", r.status == 403); r.read()
     c.request("GET", "/?t=" + tok); r = c.getresponse(); html = r.read().decode(); check("index served with CSP", r.status == 200 and "Content-Security-Policy" in dict(r.getheaders()) and "Modern MD Editor" in html)
     c.request("GET", "/static/../md_editor.py"); r = c.getresponse(); check("static traversal refused", r.status == 404); r.read()
+
+    # local folder without Git
+    s, j = call("/api/files?repo=notes"); check("local folder: md files only, no hidden, tool folders or links", j == {"files": ["plan.md", "sub/idea.md"], "local": True}, j)
+    for p in ["link.md", ".hidden/x.md", "node_modules/y.md", "todo.txt", "../alpha/README.md", "sub/../plan.md"]:
+        s, j = call("/api/file?repo=notes&path=" + urllib.request.quote(p)); check("local path refused: " + p, s == 404, (s, j))
+    s, j = call("/api/files?repo=pics"); check("folder without markdown is not listed", s == 404, (s, j))
+    s, j = call("/api/branches?repo=notes"); check("no branches for a local folder", s == 400, (s, j))
+    s, j = call("/api/file?repo=notes&path=plan.md"); ver = j.get("version")
+    check("local file opens, no branch", s == 200 and j["content"] == "# Plan\n\nLocal text.\n" and j.get("local") is True and "branch" not in j and ver, j)
+    s, j = call("/api/save", {"repo": "notes", "path": "plan.md", "content": "# Plan\n\nChanged.\n", "version": ver})
+    raw = open(f"{ROOT}/notes/plan.md", "rb").read()
+    check("local save writes the file, keeps CRLF", s == 200 and j.get("saved") is True and raw == b"# Plan\r\n\r\nChanged.\r\n", (s, j, raw))
+    check("local save leaves no temp file and no git", not any(n.endswith(".mde-tmp") for n in os.listdir(f"{ROOT}/notes")) and not os.path.exists(f"{ROOT}/notes/.git"))
+    s2, j2 = call("/api/save", {"repo": "notes", "path": "plan.md", "content": "# Plan\n\nOld view.\n", "version": ver})
+    check("local save refused when the file changed since opening", s2 == 409 and open(f"{ROOT}/notes/plan.md", "rb").read() == raw, (s2, j2))
+    s2, j2 = call("/api/save", {"repo": "notes", "path": "plan.md", "content": "# Plan\n\nAgain.\n", "version": j.get("version")})
+    check("local save with the new version works", s2 == 200 and j2.get("saved") is True, (s2, j2))
 
     # branches, checkout, clone
     s, j = call("/api/branches?repo=alpha&fetch=1")

@@ -2,16 +2,17 @@
 
 # Modern MD Editor
 
-**Edit the text files in your GitHub projects like a normal document, and talk each change through with Claude first.**
+**Edit markdown files like a normal document, and talk each change through with Claude first.**
 
-Many teams keep handbooks, notes and guides on GitHub as markdown files. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to. When you are done, one click saves your change to GitHub.
+Many teams keep handbooks, notes and guides as markdown files, on GitHub or just in a folder. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to. When you are done, one click saves your change: to GitHub, or simply to the file on your computer.
 
 **Status: early version 0.5.0.** It works and is tested, but details may still change before version 1.0. What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Before you start
 
 - **It is free.** The editor costs nothing and you may use it for any purpose. Using Claude may cost money, depending on how you connect it (see below).
-- **You need Git and a GitHub login.** Git is the free tool that keeps track of file versions. If you can already upload changes to your GitHub project from your computer, you are set. If not, install [GitHub Desktop](https://desktop.github.com), sign in once, and download (clone) your project with it.
+- **For files on GitHub, you need Git and a GitHub login.** Git is the free tool that keeps track of file versions. If you can already upload changes to your GitHub project from your computer, you are set. If not, install [GitHub Desktop](https://desktop.github.com), sign in once, and download (clone) your project with it.
+- **For files in a normal folder, you need nothing else.** The editor opens any folder with markdown files and saves straight to disk.
 - **You need one way to reach Claude.** Pick one:
   - [Claude Code](https://claude.com/claude-code), signed in with your Claude account. Easiest if you already use it.
   - An Anthropic API key from [console.anthropic.com](https://console.anthropic.com). You pay per use.
@@ -25,14 +26,14 @@ Many teams keep handbooks, notes and guides on GitHub as markdown files. Markdow
    [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-windows.exe) ·
    [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-macos) ·
    [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor-linux)
-2. **Start it and point it at the folder with your projects.** See "Starting the file" below for the exact line to type.
+2. **Start it and point it at the folder with your projects or notes.** See "Starting the file" below for the exact line to type.
 3. **Your browser opens the editor.** Pick a project on the left, then a file, and start editing. To stop the editor, close the window it runs in.
 
 Windows may warn you the first time, because the file has no publisher signature yet. Click "More info", then "Run anyway".
 
 ### Starting the file
 
-Open a terminal (Windows: PowerShell, Mac: Terminal) in your Downloads folder and type the line for your system. Replace the folder at the end with the folder that holds your projects.
+Open a terminal (Windows: PowerShell, Mac: Terminal) in your Downloads folder and type the line for your system. Replace the folder at the end with the folder that holds your projects or notes.
 
 ```bash
 # Windows
@@ -46,13 +47,14 @@ xattr -d com.apple.quarantine modern-md-editor-macos && chmod +x modern-md-edito
 chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 ```
 
-Using VS Code? Install the [VS Code plugin](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor.vsix) instead (details under "For developers").
+Using VS Code? It opens any markdown file there, on GitHub or not. Install the [VS Code plugin](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.5.0/modern-md-editor.vsix) instead (details under "For developers").
 
 ## What you can do
 
 - **Edit like in a document.** Headings, lists and tables look the way they will on GitHub. Select text to get a toolbar. Type `/` on an empty line to add a heading, list or table.
 - **Ask Claude about any passage.** Select text and click Ask Claude. Claude explains, asks back, or offers options. Say "use B" and it rewrites the passage.
 - **See every change and undo it.** Claude's changes are highlighted, removed words struck out and new words marked. One click undoes them.
+- **Edit files that are not on GitHub.** Folders without Git appear under "Local folders". Save writes the file on your computer. If another program changed the file in the meantime, the editor stops and tells you, so nothing gets lost.
 - **Save to GitHub in one click.** Write a short note about what you changed and click Save. The editor suggests a separate copy (a branch) for your change, so the main version stays untouched until someone reviews it.
 - **Choose a look.** Seven designs, from calm and quiet to a bold yellow and black.
 
@@ -66,7 +68,7 @@ Using VS Code? Install the [VS Code plugin](https://github.com/ThorstenWeberGER/
 - **Claude sees only what you send.** It gets the passage you selected and the file it belongs to, nothing else from your computer.
 - **Claude never edits on its own.** Text changes only when you ask for it, and you can always undo.
 - **Your API key is stored encrypted.** It sits in your computer's own password safe (Windows login protection, Mac Keychain or the Linux keyring), never in a plain file. After saving, nobody can read it back, not even the editor's page.
-- **A save changes one file only.** It never overwrites other people's copies.
+- **A save changes one file only.** It never overwrites other people's copies, or a change another program made to a local file.
 
 ## Settings
 
@@ -108,7 +110,7 @@ git clone https://github.com/ThorstenWeberGER/modern-md-editor.git
 python modern-md-editor/md_editor.py ~/path/to/your-repos
 ```
 
-The server listens on 127.0.0.1 only. Every request needs the one-time token from the start-up address. It opens only `.md` files that git tracks. The Claude CLI runs in an empty temp folder without your hooks, MCP servers or permissions. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from the environment also work.
+The server listens on 127.0.0.1 only. Every request needs the one-time token from the start-up address. It opens only `.md` files that git tracks, or in folders without Git, the `.md` files in that folder (hidden folders, `node_modules` and links are skipped). The Claude CLI runs in an empty temp folder without your hooks, MCP servers or permissions. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from the environment also work.
 
 **VS Code plugin:** download `modern-md-editor.vsix`, then run **Extensions: Install from VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar. VS Code saves the file, and its Source Control view commits and pushes. **Reopen as Text** goes back. Keys go to VS Code's secret storage.
 
