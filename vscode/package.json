@@ -1,8 +1,8 @@
 {
   "name": "modern-md-editor",
   "displayName": "Modern MD Editor",
-  "description": "Edit markdown like a document, and discuss passages with Claude in a side panel. Claude changes the text only when you ask. With colour themes made from its skins.",
-  "version": "1.0.0",
+  "description": "Edit markdown like a document, and discuss passages with an AI assistant in a side panel. It changes the text only when you ask. With colour themes made from its skins.",
+  "version": "1.0.1",
   "publisher": "thorstenweberger",
   "license": "MIT",
   "icon": "icon.png",
@@ -28,7 +28,6 @@
   "keywords": [
     "markdown",
     "editor",
-    "claude",
     "wysiwyg",
     "theme"
   ],

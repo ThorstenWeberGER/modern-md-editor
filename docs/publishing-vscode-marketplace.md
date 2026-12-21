@@ -68,6 +68,7 @@ No Azure DevOps organization is needed for any of this.
 - `publisher` must equal the publisher ID exactly.
 - `icon`: PNG, at least 128x128 (SVG is not allowed).
 - The README next to `package.json` becomes the Marketplace page. Use full `https://` addresses for images when the extension lives in a subfolder of the repository.
+- Keep other companies' brand names (for example the AI service the extension talks to) out of `description`, `displayName` and `keywords`. The Marketplace scan can reject such a package as "suspicious content". Naming them in the README is fine.
 - Optional: `"preview": true` shows the "Preview" label on the Marketplace (this project set it before 1.0.0).
 - Check the package locally: `npx @vscode/vsce@4 package` writes a `.vsix`. Install it with **Extensions: Install from VSIX...** to try it.
 
@@ -192,13 +193,14 @@ Without `OVSX_PAT` the workflow skips Open VSX.
 | Policy expired | Private repository, no run within 48 hours of creating the policy | Reopen the policy, run again |
 | Publisher not found or not allowed | `publisher` in `package.json` differs from the publisher ID | Make them equal |
 | Version already exists | That version was published before | Raise the version, tag again |
+| `Your extension has suspicious content. Please fix your extension metadata, or contact support` | The Marketplace's content scan. Sign-in worked; the package was refused. For this project the likely trigger was another company's brand ("Claude") in the description and keywords | Take third-party brand names out of `description` and `keywords` (the README may name them), raise the version, tag again. If it stays, contact Marketplace support |
 | Open VSX skipped after a Marketplace error | Default step condition `success()` | `if: ${{ !cancelled() && ... }}` |
 
 ## Verification
 
 - The policy shows **Active**, and "Last used" changes after the first publish.
-- `vsce publish --help` of `@vscode/vsce@4` lists both `--oidc` and `--packagePath`. Whether they work together was not documented; the first tagged run of this project confirms it (see [This project](#this-project)). If it fails, check out the repository in the job and publish from the extension folder: `npm ci`, then `npx @vscode/vsce@4 publish --oidc`.
-- Publishing with a personal Microsoft account and no Azure DevOps organization: confirmed by the same run.
+- `vsce publish --oidc --packagePath <file>.vsix` works together: confirmed by this project's v1.0.0 run (sign-in and upload succeeded).
+- Publishing with a personal Microsoft account and no Azure DevOps organization: sign-in confirmed by the same run.
 
 ## This project
 
@@ -209,7 +211,7 @@ Without `OVSX_PAT` the workflow skips Open VSX.
 | Policy | Release workflow, GitHub Actions, `ThorstenWeberGER` / `modern-md-editor` / `build.yml`, no environment |
 | Publishing job | `marketplace` in [build.yml](../.github/workflows/build.yml), after the GitHub release |
 | Open VSX | secret `OVSX_PAT`, optional |
-| First tagged run | v1.0.0: result pending |
+| First tagged run | v1.0.0: Trusted Publishing signed in and uploaded; the Marketplace refused the content ("suspicious content", Claude in the metadata). v1.0.1 without it: result pending |
 
 ## Appendix: brief for a Claude session
 

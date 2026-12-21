@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release was a pre-release.
 
+## 1.0.1 (2026-12-21)
+
+- **VS Code Marketplace:** the Marketplace rejected 1.0.0 as "suspicious content". The plugin's description and keywords no longer name Claude; the plugin itself is unchanged. 1.0.0 is on GitHub only.
+
 ## 1.0.0 (2026-12-21)
 
 - **First stable release, and first on the VS Code Marketplace.** No new features since 0.10.1. The GitHub release is a regular release, and the plugin no longer carries the "Preview" label.
