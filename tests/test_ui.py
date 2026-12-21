@@ -19,6 +19,13 @@ try:
     pg.on("dialog",lambda d:d.accept())
     asks=[]; pg.on("request",lambda r: r.url.endswith("/api/ask") and asks.append(r.post_data_json))
     pg.goto(url); expect(pg.locator("#files li").first).to_be_visible()
+    expect(pg.locator("#folder-row")).to_be_visible()
+    check("folder header: name, full path and how to switch as tooltip", pg.locator("#folder-text").inner_text()=="work"
+          and pg.locator("#folder-name").get_attribute("title").startswith(ROOT+"\n") and "start the app again" in pg.locator("#folder-name").get_attribute("title"), pg.locator("#folder-name").get_attribute("title"))
+    check("folder header sits on top of the sidebar, above the repo picker", pg.evaluate("()=>document.getElementById('folder-row').getBoundingClientRect().bottom<=document.getElementById('repo').getBoundingClientRect().top"))
+    check("no saved place: first repo, no file open", pg.locator("#repo").input_value()=="alpha" and pg.locator("#path").inner_text()=="No file open" and pg.locator("#files-msg").is_hidden())
+    pg.click("#open-folder"); expect(pg.locator("#status")).to_contain_text("start it again with that folder")
+    check("browser mode: folder button explains the restart, no start screen", pg.locator("#welcome").is_hidden() and ROOT in pg.locator("#status").inner_text())
     check("git panel lives in sidebar", pg.locator(".side #save").count()==1 and pg.locator(".side #branch").count()==1 and pg.locator(".side #newbranch").count()==1 and pg.locator(".side #message").count()==1)
     expect(pg.locator("#branch")).to_have_value("main")
     check("branch select: main + warn", pg.locator("#branch").input_value()=="main" and "warn" in pg.locator("#branch").get_attribute("class"))
@@ -163,6 +170,7 @@ try:
     check("CRLF kept in commit", raw.count(b"\r\n")==raw.count(b"\n") and b"Rewritten" in raw, raw)
     # --- repo switch + filter
     pg.select_option("#repo","beta"); expect(pg.locator("#files li").first).to_have_text("beta.md")
+    pg.locator("#files li",has_text="beta.md").click(); expect(pg.locator("#editor h1")).to_have_text("Beta")
     pg.fill("#filter","zzz"); check("filter hides files", pg.locator("#files li").count()==0)
     # --- settings: skins and personal instructions, kept after reload
     check("settings closed at start", pg.locator("#settings").is_hidden() and pg.locator("#settings-btn").get_attribute("aria-expanded")=="false")
@@ -174,6 +182,8 @@ try:
     pg.uncheck("#personal")
     pg.keyboard.press("Escape"); check("Escape closes settings", pg.locator("#settings").is_hidden())
     pg.reload(); expect(pg.locator("#files li").first).to_be_visible()
+    expect(pg.locator("#path")).to_have_text("beta.md")
+    check("reload reopens the last repo and file in this folder", pg.locator("#repo").input_value()=="beta" and pg.locator("#editor h1").text_content()=="Beta", [pg.locator("#repo").input_value(), pg.locator("#editor h1").text_content()])
     check("skin kept after reload", pg.evaluate("()=>document.documentElement.dataset.skin")=="departure")
     pg.click("#settings-btn")
     check("choices shown after reload", pg.locator("#skins input[value=departure]").is_checked() and not pg.locator("#personal").is_checked())
@@ -200,7 +210,13 @@ try:
     other=[e for e in errs if "status of 400" not in e and "status of 409" not in e]
     check("no console/page errors (intended: one 400 for the refused clone URL, one 409 for the outside change)",
           not other and sum("status of 400" in e for e in errs)==1 and sum("status of 409" in e for e in errs)==1, errs)
-    check("browser mode: no Open folder button, no start screen", pg.locator("#open-folder").is_hidden() and pg.locator("#welcome").is_hidden())
+    # a saved place that no longer exists falls back: the repo without the file, or the first repo
+    pg.evaluate("()=>localStorage.setItem('mde.last:'+%r, JSON.stringify({repo:'beta',file:'gone.md'}))" % ROOT)
+    pg.reload(); expect(pg.locator("#files li").first).to_have_text("beta.md")
+    check("saved file gone: its repo opens, no file", pg.locator("#repo").input_value()=="beta" and pg.locator("#path").inner_text()=="No file open")
+    pg.evaluate("()=>localStorage.setItem('mde.last:'+%r, JSON.stringify({repo:'gone',file:'x.md'}))" % ROOT)
+    pg.reload(); expect(pg.locator("#files li").first).to_be_visible()
+    check("saved repo gone: first repo, no file", pg.locator("#repo").input_value()=="alpha" and pg.locator("#path").inner_text()=="No file open")
     # --- start screen (desktop window): a stand-in host plays Python's folder dialog, the rest goes to the server
     w=b.new_page(viewport={"width":1300,"height":800}); werrs=[]
     w.on("pageerror",lambda e:werrs.append(str(e))); w.on("console",lambda m: m.type=="error" and werrs.append(m.text))
@@ -208,6 +224,8 @@ try:
       const token = new URLSearchParams(location.search).get('t'); let root = null; const calls = window.__calls = [];
       window.MDE_HOST = { desktop: true, async api(url, body) {
         calls.push([url, body || null]);
+        if (url.startsWith('/api/files') && window.__hold) { const h = window.__hold; window.__hold = null; await h; }
+        if (url.startsWith('/api/files') && window.__fail) throw new Error(window.__fail);
         if (url === '/api/workspace') return { root, name: root ? 'work' : null, recent: root ? ['/tmp/mdtest/work'] : ['/tmp/mdtest/work', '/tmp/mdtest/gone'], canOpen: true };
         if (url === '/api/open') {
           if (window.__answer === 'cancel') return { cancelled: true };
@@ -227,11 +245,19 @@ try:
     w.evaluate("window.__answer='cancel'"); w.click("#w-open"); expect(w.locator("#w-status")).to_have_text("")
     check("start screen: cancel in the dialog stays", w.locator("#welcome").is_visible())
     w.evaluate("window.__answer='empty'"); w.click("#w-open"); expect(w.locator("#w-status")).to_contain_text("No Git repos")
-    w.evaluate("window.__answer=''"); w.locator("#w-recent button").first.click()
+    w.evaluate("()=>{window.__answer=''; window.__hold=new Promise((r)=>{window.__release=r})}"); w.locator("#w-recent button").first.click()
+    expect(w.locator("#files-msg")).to_have_text("Loading…")
+    check("loading: the file list says Loading… while files load", w.locator("#files li").count()==0 and w.locator("#welcome").is_hidden())
+    w.evaluate("()=>{window.__release()}")
     expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#files li").first).to_be_visible()
+    check("loading: message gone once files show", w.locator("#files-msg").is_hidden())
+    check("desktop: folder header shows the folder, full path as tooltip", w.locator("#folder-text").inner_text()=="work" and w.locator("#folder-name").get_attribute("title")=="/tmp/mdtest/work")
     check("start screen: recent folder opens, Open folder button shown", w.locator("#open-folder").is_visible() and ["/api/open",{"recent":"/tmp/mdtest/work"}] in w.evaluate("window.__calls"))
     w.click("#open-folder"); expect(w.locator("#welcome")).to_be_visible(); expect(w.locator("#w-back")).to_have_text("Back to work")
     w.keyboard.press("Escape"); expect(w.locator("#welcome")).to_be_hidden()
+    w.evaluate("window.__fail='Disk on fire'"); w.select_option("#repo","beta"); expect(w.locator("#files-msg")).to_have_text("Disk on fire")
+    check("loading error replaces the message", "bad" in w.locator("#files-msg").get_attribute("class") and w.locator("#files li").count()==0)
+    w.evaluate("window.__fail=''")
     w.click("#open-folder"); w.click("#w-clone"); w.fill("#w-clone-url","o/beta"); w.click("#w-clone-go")
     expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#status")).to_contain_text("Cloned beta")
     check("start screen: clone asks Python with pick and selects the new repo", w.locator("#repo").input_value()=="beta" and ["/api/clone",{"url":"o/beta","pick":True}] in w.evaluate("window.__calls"))

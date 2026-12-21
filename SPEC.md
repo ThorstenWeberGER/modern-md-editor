@@ -18,13 +18,14 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
   - **Recent:** the last 5 folders opened, newest first (saved as `recent` in the settings file). Folders that no longer exist are not shown. A click reopens one.
   - Cancel in a folder dialog leaves the start screen as it is. If the chosen folder has no repos and no markdown files, the start screen says so and stays. Closing the window quits.
 - A folder given on the command line opens directly, without the start screen. If it has no repos and no markdown files, the start screen shows with that message.
-- **Open folder button** (folder icon next to the app name; desktop window only) returns to the start screen to switch folders. It asks first if there are unsaved changes or open threads. **Back** returns to the folder that is open.
+- **Open another folder:** the **Change** button in the folder header (see Layout) returns to the start screen to switch folders. It asks first if there are unsaved changes or open threads. **Back** returns to the folder that is open.
 - The window title shows the open folder.
 - Skin and instructions are kept in the window's own storage under the config folder (`webview/`).
 - If the window cannot start (no pywebview, or no web view on the system), the app falls back to browser mode and says why.
 
 ## Browser mode
 - `--browser` starts the local server on 127.0.0.1, prints the URL with the token and opens it in the default browser. `--no-browser` does the same without opening it (tests and the smoke test use it).
+- The server serves one folder for its whole run. The folder header shows it; its **Change** button says that another folder means starting the app again with that folder (no start screen in the browser).
 
 ## Versions
 - One version number (Semantic Versioning) for the app, the executables and the plugin: `__version__` in `md_editor.py`, `version` in `vscode/package.json`, and the top entry of `CHANGELOG.md`. A test checks they match, and that a release tag (`v0.5.0`) matches too.
@@ -38,8 +39,10 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - Save = commit on the current branch, or on a new branch created from it, then push. No pull request.
 
 ## Layout
-- **Left sidebar, top section "Repository and Git"** (one block): repo picker with an Add repo button, branch picker with a Fetch button, new branch field, commit message, Save and push, status.
-- **Left sidebar, below:** file filter and file list of the current repo and branch.
+- **Left sidebar, top section "Repository and Git"** (one block): the folder header, repo picker with an Add repo button, branch picker with a Fetch button, new branch field, commit message, Save and push, status.
+- **Folder header** (under the app name, like VS Code's Explorer title): the open folder's name, its full path as tooltip, and a **Change** button to open another folder (see Desktop window and Browser mode). Not in the VS Code plugin.
+- **Left sidebar, below:** file filter and file list of the current repo and branch. While the repos or files load, the list says "Loading…"; if loading fails, the error shows there instead.
+- **Where you left off:** the app remembers, per open folder, the repo or local folder and the file open last. When that folder opens again (start, start screen, reload), the same repo is selected and the same file opens, if they still exist (the file must be in the repo's current file list; the branch is never switched for it). Otherwise the first repo is selected with no file open. A repo chosen by a clone wins. Kept in the page's storage like the skin; not in the VS Code plugin, which opens the file VS Code gives it.
 - **Middle:** the editor on a page card. Top bar: file path, saved state, Formatted/Markdown switch, Ask Claude (whole file or selection).
 - **Right panel "Claude":** the conversation threads of the open file. Under 1100 px wide it moves below the editor.
 
@@ -54,7 +57,7 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - A skin changes colours and fonts only. Layout, behaviour and the document's markdown never change.
 - Skins: **Quiet** (default, as above), **Git block** (cobalt git section), and five bolder ones: **Contact sheet** (off-white, black, red; Instrument Serif and Sans), **Departure board** (signal yellow and black; Archivo), **Risograph** (paper, blue ink, pink; Big Shoulders Display and Work Sans), **Darkroom** (amber safelight, dark brown; Barlow Condensed and Barlow), **Distillation** (parchment, ink, rust; Familjen Grotesk and Newsreader). One dark skin: **Dark 2026** (the colours of VS Code's "2026 Dark" theme: near-black surfaces, grey text, steel-blue buttons and links; the system's own fonts, so it loads no font files).
 - **Use my Claude instructions** (on by default): Ask Claude also sends the user's own `CLAUDE.md` from `~/.claude` (or `CLAUDE_CONFIG_DIR`), so Claude follows their writing rules. Only that file is used: hooks, MCP servers, permissions and other settings stay off. The thread rules about the change block are stated to come first. If the file does not exist, nothing is sent.
-- Skin and instructions are kept in this browser (localStorage; in the desktop window in its storage folder; in VS Code in the plugin's state) and apply at once. Nothing is written to the repo.
+- Skin and instructions are kept in this browser (localStorage; in the desktop window in its storage folder; in VS Code in the plugin's state) and apply at once. Nothing is written to the repo. The last repo and file per folder (see Layout) are kept the same way.
 
 ## AI backend (Settings)
 - **Backend:** Automatic (Claude CLI, then the Anthropic key, then the OpenRouter key; the first that is set up answers), Claude CLI, Anthropic API, or OpenRouter. Settings shows only the chosen one, or all three for Automatic.
@@ -162,4 +165,5 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 10. Open a file in a folder without Git, save it, and see the file change on disk. A save after another program changed the file is refused.
 11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, or a checkout with uncommitted changes is refused.
 12. In VS Code, pick "Modern MD: Quiet" (or another skin's theme) in the colour theme picker and see the window take the skin's colours.
-13. Start the window for the first time without a folder: the start screen shows. Open a folder, clone a repo into a picked folder, and reopen a recent folder from it. Switch folders later with the Open folder button.
+13. Start the window for the first time without a folder: the start screen shows. Open a folder, clone a repo into a picked folder, and reopen a recent folder from it. Switch folders later with the Change button in the folder header.
+14. Open a file, close the app and start it again: the same folder, repo and file are open. While the file list loads it says "Loading…".

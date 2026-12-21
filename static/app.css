@@ -80,7 +80,14 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .w-recent .w-path { color: var(--ink-soft); font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .w-back { align-self: flex-start; margin-top: 14px; }
 .brand-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.brand-row #open-folder { padding: 5px 7px; }
+/* The open folder, like VS Code's Explorer title: name (full path as tooltip) and the button to switch */
+.folder-row { display: flex; align-items: center; gap: 6px; margin: -4px 0 4px; }
+.folder-name { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-weight: 600; color: var(--ink); }
+.folder-name .ico { flex: none; }
+#folder-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-row #open-folder { flex: none; padding: 3px 9px; font-size: 12.5px; }
+.files-msg { margin: 0; padding: 4px 22px 8px; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.files-msg.bad { color: var(--err); }
 
 /* ---- Left sidebar */
 .side { width: 290px; flex: none; display: flex; flex-direction: column; background: var(--rail); border-right: 1px solid var(--line); min-height: 0; }
@@ -305,7 +312,7 @@ html[data-skin="git"] {
   --focus: #1f2bb5; --shadow-pop: 0 12px 32px -8px rgba(20, 26, 51, .28), 0 2px 6px rgba(20, 26, 51, .08);
 }
 html[data-skin="git"] .git { background: #1f2bb5; color: #fff; border-bottom: 0; }
-html[data-skin="git"] .git .brand { color: #fff; }
+html[data-skin="git"] .git .brand, html[data-skin="git"] .git .folder-name { color: #fff; }
 html[data-skin="git"] .git .lbl, html[data-skin="git"] .git .status { color: #c7ccff; }
 html[data-skin="git"] .git .status.bad { color: #ffd0d4; }
 html[data-skin="git"] .git input, html[data-skin="git"] .git select, html[data-skin="git"] .git button:not(.accent) { background: #2a37c4; border-color: #5560dc; color: #fff; }
