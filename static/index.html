@@ -8,10 +8,29 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div id="welcome" class="welcome" hidden>
+  <div class="welcome-box">
+    <strong class="brand welcome-brand">Modern MD Editor</strong>
+    <p class="welcome-sub">Markdown in Git repos and plain folders, with Claude beside you.</p>
+    <h2 class="lbl">Start</h2>
+    <button id="w-open" type="button" class="w-action"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Open folder…<span class="hint">A folder with your repos or markdown files</span></span></button>
+    <button id="w-clone" type="button" class="w-action"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg><span>Clone Git repo…<span class="hint">From GitHub into a folder you choose</span></span></button>
+    <div id="w-clone-row" class="inline" hidden>
+      <input id="w-clone-url" type="text" placeholder="owner/name or GitHub URL" aria-label="Repository to clone" autocomplete="off">
+      <button id="w-clone-go" type="button" class="accent">Clone</button>
+    </div>
+    <p id="w-status" class="status" role="status"></p>
+    <section id="w-recent-sec" hidden>
+      <h2 class="lbl">Recent</h2>
+      <ul id="w-recent" class="w-recent"></ul>
+    </section>
+    <button id="w-back" type="button" class="w-back" hidden></button>
+  </div>
+</div>
 <div class="app">
   <aside class="side">
     <section class="git" aria-label="Repository and Git">
-      <strong class="brand">Modern <br>MD Editor</strong>
+      <div class="brand-row"><strong class="brand">Modern <br>MD Editor</strong><button id="open-folder" type="button" title="Open another folder" aria-label="Open another folder" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button></div>
       <label class="lbl" for="repo">Repo or folder</label>
       <div class="inline">
         <select id="repo"></select>

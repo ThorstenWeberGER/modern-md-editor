@@ -26,7 +26,7 @@ Many teams keep handbooks, notes and guides as markdown files, on GitHub or just
    [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-windows.exe) ·
    [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-macos) ·
    [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-linux)
-2. **Start it and point it at the folder with your projects or notes.** On Windows, double-click the file and pick the folder. On Mac and Linux, see "Starting the file" below.
+2. **Start it and point it at the folder with your projects or notes.** On Windows, double-click the file. The first time, a start screen offers **Open folder**, **Clone Git repo** (from GitHub, into a folder you choose) and your recent folders. After that the app reopens the last folder directly; the folder button next to the app name switches to another one. On Mac and Linux, see "Starting the file" below.
 3. **The editor opens.** On Windows it opens in a window of its own. On Mac and Linux it opens in your browser. Pick a project on the left, then a file, and start editing. To stop the editor, close its window (Mac and Linux: the terminal it runs in).
 
 Windows may warn you the first time, because the file has no publisher signature yet. Click "More info", then "Run anyway".
@@ -38,7 +38,7 @@ On Windows a double-click is enough. You can also give the folder when you start
 On Mac and Linux, open a terminal in your Downloads folder and type the line for your system. Replace the folder at the end with the folder that holds your projects or notes.
 
 ```bash
-# Windows (optional: skips the folder question)
+# Windows (optional: opens this folder instead of the last one)
 .\modern-md-editor-windows.exe C:\Users\you\Documents\GitHub
 
 # Mac (the first line allows the unsigned file once)
@@ -54,12 +54,14 @@ Using VS Code? It opens any markdown file there, on GitHub or not. Install the [
 ## What you can do
 
 - **Edit like in a document.** Headings, lists and tables look the way they will on GitHub. Select text to get a toolbar. Type `/` on an empty line to add a heading, list or table.
+- **HTML stays as it is.** Files with HTML, such as `<details>` or `<!-- comments -->`, open in the document view too. The HTML shows as a grey box with its plain text and is saved exactly as written. Edit it with the Markdown button.
+- **See your images in VS Code.** The VS Code plugin shows pictures stored in your project, such as `![Screenshot](docs/shot.png)`. The app shows their description instead.
 - **Ask Claude about any passage.** Select text and click Ask Claude. Claude explains, asks back, or offers options. Say "use B" and it rewrites the passage.
 - **See every change and undo it.** Claude's changes are highlighted, removed words struck out and new words marked. One click undoes them.
 - **Edit files that are not on GitHub.** Folders without Git appear under "Local folders". Save writes the file on your computer. If another program changed the file in the meantime, the editor stops and tells you, so nothing gets lost.
 - **Save to GitHub in one click.** Write a short note about what you changed and click Save. The editor suggests a separate copy (a branch) for your change, so the main version stays untouched until someone reviews it.
-- **Choose a look.** Seven designs, from calm and quiet to a bold yellow and black.
-- **Give VS Code the same look.** The VS Code plugin also adds the seven designs as VS Code colour themes, plus a dark version of the quiet one. Pick "Modern MD: ..." in VS Code's colour theme list.
+- **Choose a look.** Eight designs, from calm and quiet to a bold yellow and black, and one dark design in the colours of VS Code's "2026 Dark" theme.
+- **Give VS Code the same look.** The VS Code plugin also adds the seven light designs as VS Code colour themes, plus a dark version of the quiet one. Pick "Modern MD: ..." in VS Code's colour theme list.
 
 ![The editor: projects and files on the left, the document in the middle, a conversation with Claude on the right with a highlighted change and an Undo button](docs/images/editor.png)
 
@@ -96,7 +98,7 @@ Click the gear icon at the top.
 
 ## Known limits
 
-- **The first edit may tidy up the whole file.** The editor writes tables and lists in one consistent style. A notice tells you before it happens. The Markdown button lets you edit the plain text instead.
+- **An edited paragraph, list or table may be tidied up.** The parts of a file you do not touch are saved exactly as they were. A paragraph, list or table you change is written in one consistent style (for example a paragraph spread over several lines becomes one line). The Markdown button lets you edit the plain text instead.
 - **It does not download other people's changes.** If a teammate saved a newer version first, saving fails with a message. Update your project in GitHub Desktop, then reload.
 - **A "Connect to GitHub" window may appear.** It comes from Git's login helper (Git Credential Manager), not from the editor, whenever Git needs your GitHub login. In the editor that happens only when you fetch, save or add a project, never at start. In VS Code it comes from VS Code's own automatic fetch; to stop it at start, turn off the VS Code setting **Git: Autofetch**. If a second window stays open after "Authentication Succeeded", close it: you are signed in.
 - **Conversations with Claude are not kept.** They disappear when you open another file.
@@ -112,13 +114,13 @@ Click the gear icon at the top.
 ```bash
 git clone https://github.com/ThorstenWeberGER/modern-md-editor.git
 pip install pywebview                                         # optional: without it, the browser opens
-python modern-md-editor/md_editor.py ~/path/to/your-repos     # folder optional: the window asks
+python modern-md-editor/md_editor.py ~/path/to/your-repos     # folder optional: else the last folder (or the start screen)
 python modern-md-editor/md_editor.py ~/path/to/your-repos --browser   # the browser instead of a window
 ```
 
 The window runs no server: the page calls Python directly, and only the editor's own page can. With `--browser` a server listens on 127.0.0.1 only, and every request needs the one-time token from the start-up address. It opens only `.md` files that git tracks, or in folders without Git, the `.md` files in that folder (hidden folders, `node_modules` and links are skipped). The Claude CLI runs in an empty temp folder without your hooks, MCP servers or permissions. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from the environment also work.
 
-**VS Code plugin:** download `modern-md-editor.vsix`, then run **Extensions: Install from VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar. VS Code saves the file, and its Source Control view commits and pushes. **Reopen as Text** goes back. Keys go to VS Code's secret storage. The colour themes (**Preferences: Color Theme**, "Modern MD: ...") are generated from the skins in `static/app.css` when the plugin is built (`vscode/themes.js`).
+**VS Code plugin:** download `modern-md-editor.vsix`, then run **Extensions: Install from VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar. VS Code saves the file, and its Source Control view commits and pushes. **Reopen as Text** goes back. Images stored in the workspace folder show as pictures; web images show their alt text, because the webview has no network access. Keys go to VS Code's secret storage. The colour themes (**Preferences: Color Theme**, "Modern MD: ...") are generated from the skins in `static/app.css` when the plugin is built (`vscode/themes.js`).
 
 **Build:**
 

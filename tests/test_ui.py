@@ -87,11 +87,22 @@ try:
     readme=git("alpha","show","ui/edit:README.md")
     check("commit has heading, table, front matter", "## New section" in readme and "| --- |" in readme and readme.startswith("---\ntitle: Hello\ntags: [a]\n---\n# Alpha readme"), readme)
     check("new branch appears in picker and is selected", pg.locator("#branch").input_value()=="ui/edit" and "warn" not in (pg.locator("#branch").get_attribute("class") or ""))
-    # --- html file
-    pg.locator("#files li",has_text="html.md").click(); expect(pg.locator("#source")).to_be_visible()
-    check("html file -> markdown mode + notice", "HTML" in pg.locator("#notice").inner_text() and "keep me" in pg.input_value("#source") and pg.locator("#bubble").is_hidden())
-    pg.locator("#source").click(); pg.keyboard.press("Control+End"); pg.keyboard.type("\nAdded line.\n"); pg.keyboard.press("Control+s"); expect(pg.locator("#status")).to_contain_text("Committed")
-    h=git("alpha","show","HEAD:docs/html.md"); check("html comment + div intact", "<!-- keep me -->" in h and '<div align="center">hi</div>' in h and "Added line." in h, h)
+    # --- html file: opens formatted, HTML shown as raw text and saved byte for byte
+    pg.locator("#files li",has_text="html.md").click(); expect(pg.locator("#editor h1")).to_have_text("Html page")
+    check("html file -> formatted mode, html kept as raw boxes", pg.locator("#source").is_hidden() and pg.locator("#editor .md-html").count()==2 and "keep me" in pg.locator("#editor .md-html").first.inner_text() and pg.locator("#editor .md-html-inline").count()==2 and pg.locator("#editor .md-image").count()==1, pg.locator("#editor").inner_html())
+    check("html is not rendered", pg.locator("#editor div[align]").count()==0 and pg.locator("#editor kbd").count()==0 and pg.locator("#editor img:not(.ProseMirror-separator)").count()==0)
+    check("no restyle notice on open", pg.locator("#notice").is_hidden(), pg.locator("#notice").inner_text())
+    orig=git("alpha","show","HEAD:docs/html.md")
+    pg.locator("#editor p",has_text="Press").click(); pg.keyboard.press("End"); pg.keyboard.press("Enter"); pg.keyboard.type("Added line."); pg.keyboard.press("Control+s"); expect(pg.locator("#status")).to_contain_text("Committed")
+    h=git("alpha","show","HEAD:docs/html.md"); check("html comment, div, inline tag, image and relative link intact", "<!-- keep me -->" in h and '<div align="center">hi</div>' in h and "Press <kbd>Ctrl</kbd> **now**" in h and "![logo](img/logo.png)" in h and "[guide](docs/guide.md)" in h and "Added line." in h, h)
+    check("unchanged blocks kept byte for byte", h==orig.replace("(docs/guide.md).\n\n","(docs/guide.md).\n\nAdded line.\n\n"), h)
+    # edited blocks are written by the serializer: bold must survive there
+    pg.locator("#editor td",has_text="x").click(); pg.keyboard.press("End"); pg.keyboard.type("y")
+    pg.locator("#editor li",has_text="Text").click(); pg.keyboard.press("End"); pg.keyboard.type("!")
+    pg.locator("#editor p",has_text="Download").click(); pg.keyboard.press("Home"); pg.keyboard.type("Now ")
+    pg.keyboard.press("Control+s"); expect(pg.locator("#status")).to_contain_text("Committed")
+    h=git("alpha","show","HEAD:docs/html.md")
+    check("bold kept in edited blocks: table cell start, around code, before a line break", "| **Look** | xy |" in h and "**Rule** `x` **here.** Text!" in h and "Download:** [Win](w.exe)" in h, h)
     # --- Claude threads in the right panel
     pg.locator("#files li",has_text="guide.md").click(); expect(pg.locator("#editor h1")).to_have_text("Guide")
     check("panel empty state", pg.locator("#claude-empty").is_visible() and pg.locator("#threads .thread").count()==0)
@@ -156,7 +167,7 @@ try:
     # --- settings: skins and personal instructions, kept after reload
     check("settings closed at start", pg.locator("#settings").is_hidden() and pg.locator("#settings-btn").get_attribute("aria-expanded")=="false")
     pg.click("#settings-btn"); expect(pg.locator("#settings")).to_be_visible()
-    check("seven skins, Quiet checked", pg.locator("#skins input[name=skin]").count()==7 and pg.locator("#skins input[value=quiet]").is_checked())
+    check("eight skins, Quiet checked", pg.locator("#skins input[name=skin]").count()==8 and pg.locator("#skins input[value=quiet]").is_checked())
     bg0=pg.evaluate("()=>getComputedStyle(document.body).backgroundColor")
     pg.locator(".skin-opt",has_text="Departure board").click()
     check("skin applies at once", pg.evaluate("()=>document.documentElement.dataset.skin")=="departure" and pg.evaluate("()=>getComputedStyle(document.body).backgroundColor")!=bg0)
@@ -189,6 +200,42 @@ try:
     other=[e for e in errs if "status of 400" not in e and "status of 409" not in e]
     check("no console/page errors (intended: one 400 for the refused clone URL, one 409 for the outside change)",
           not other and sum("status of 400" in e for e in errs)==1 and sum("status of 409" in e for e in errs)==1, errs)
+    check("browser mode: no Open folder button, no start screen", pg.locator("#open-folder").is_hidden() and pg.locator("#welcome").is_hidden())
+    # --- start screen (desktop window): a stand-in host plays Python's folder dialog, the rest goes to the server
+    w=b.new_page(viewport={"width":1300,"height":800}); werrs=[]
+    w.on("pageerror",lambda e:werrs.append(str(e))); w.on("console",lambda m: m.type=="error" and werrs.append(m.text))
+    w.add_init_script("""(() => {
+      const token = new URLSearchParams(location.search).get('t'); let root = null; const calls = window.__calls = [];
+      window.MDE_HOST = { desktop: true, async api(url, body) {
+        calls.push([url, body || null]);
+        if (url === '/api/workspace') return { root, name: root ? 'work' : null, recent: root ? ['/tmp/mdtest/work'] : ['/tmp/mdtest/work', '/tmp/mdtest/gone'], canOpen: true };
+        if (url === '/api/open') {
+          if (window.__answer === 'cancel') return { cancelled: true };
+          if (window.__answer === 'empty') throw new Error('No Git repos or markdown files found in /tmp/mdtest/empty');
+          root = '/tmp/mdtest/work'; return { root };
+        }
+        if (url === '/api/clone' && body && body.pick) { root = '/tmp/mdtest/work'; return { name: 'beta', root }; }
+        const r = await fetch(url, body ? { method: 'POST', headers: { 'X-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { 'X-Token': token } });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
+      } };
+    })();""")
+    w.goto(url+"&msg=No%20Git%20repos%20or%20markdown%20files%20found%20in%20C%3A%5Cx"); expect(w.locator("#welcome")).to_be_visible()
+    check("start screen: shows first, with the reason a start folder failed", w.locator("#w-status").inner_text().startswith("No Git repos") and w.locator("#w-back").is_hidden())
+    check("start screen: two actions and the recent folders", w.locator(".w-action").count()==2 and w.locator("#w-recent li").count()==2
+          and w.locator("#w-recent li").first.inner_text().startswith("work"), w.locator("#w-recent").inner_text())
+    w.screenshot(path=os.path.join(os.environ.get("TMPDIR","/tmp"),"mde_welcome.png"))
+    w.evaluate("window.__answer='cancel'"); w.click("#w-open"); expect(w.locator("#w-status")).to_have_text("")
+    check("start screen: cancel in the dialog stays", w.locator("#welcome").is_visible())
+    w.evaluate("window.__answer='empty'"); w.click("#w-open"); expect(w.locator("#w-status")).to_contain_text("No Git repos")
+    w.evaluate("window.__answer=''"); w.locator("#w-recent button").first.click()
+    expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#files li").first).to_be_visible()
+    check("start screen: recent folder opens, Open folder button shown", w.locator("#open-folder").is_visible() and ["/api/open",{"recent":"/tmp/mdtest/work"}] in w.evaluate("window.__calls"))
+    w.click("#open-folder"); expect(w.locator("#welcome")).to_be_visible(); expect(w.locator("#w-back")).to_have_text("Back to work")
+    w.keyboard.press("Escape"); expect(w.locator("#welcome")).to_be_hidden()
+    w.click("#open-folder"); w.click("#w-clone"); w.fill("#w-clone-url","o/beta"); w.click("#w-clone-go")
+    expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#status")).to_contain_text("Cloned beta")
+    check("start screen: clone asks Python with pick and selects the new repo", w.locator("#repo").input_value()=="beta" and ["/api/clone",{"url":"o/beta","pick":True}] in w.evaluate("window.__calls"))
+    check("start screen: no console/page errors", not werrs, werrs)
     b.close()
 finally:
   srv.terminate()

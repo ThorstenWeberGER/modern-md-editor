@@ -193,6 +193,65 @@ try:
     for other in ("https://evil.example.com/", "file:///tmp/other.html", "", None):
         win.url = other; r = api.request("/api/repos"); check(f"desktop: refused on {other!r}", r["ok"] is False and "Refused" in r["error"], r)
     check("desktop: API shows only request()", [n for n in dir(api) if not n.startswith("_")] == ["request"])
+    # start screen: open a folder from a dialog (a stand-in here), clone into a picked folder, recent folders
+    from pathlib import Path as P
+    os.environ["MDE_CONFIG_DIR"] = "/tmp/mdtest/config"  # never the user's own settings
+    win.url = page
+    r = api.request("/api/open", {}); check("open folder: refused without a folder dialog (browser mode)", r["ok"] is False and r["status"] == 400, r)
+    r = api.request("/api/clone", {"url": "o/gamma", "pick": True}); check("clone with pick: refused without a dialog", r["ok"] is False and r["status"] == 400, r)
+    r = api.request("/api/workspace"); check("workspace: browser-like host cannot open folders", r["ok"] and r["data"]["canOpen"] is False and r["data"]["recent"] == [], r)
+    m.STATE["root"] = None
+    r = api.request("/api/repos"); check("start screen: no repos before a folder is open", r["ok"] and r["data"] == [], r)
+    r = api.request("/api/files?repo=alpha"); check("start screen: files refused before a folder is open", r["ok"] is False and r["status"] == 409, r)
+    r = api.request("/api/clone", {"url": "o/gamma"}); check("start screen: plain clone needs an open folder", r["ok"] is False and r["status"] == 409, r)
+    picks = []
+    answer = {"v": None}
+    m.STATE["pick_folder"] = lambda title, start: (picks.append(start), answer["v"])[1]
+    titles = []; m.STATE["on_open"] = titles.append
+    r = api.request("/api/workspace"); check("workspace: nothing open yet", r["ok"] and r["data"]["root"] is None and r["data"]["canOpen"] is True, r)
+    r = api.request("/api/open", {}); check("open folder: cancel changes nothing", r["ok"] and r["data"] == {"cancelled": True} and m.STATE["root"] is None, r)
+    os.makedirs("/tmp/mdtest/empty", exist_ok=True)
+    answer["v"] = "/tmp/mdtest/empty"
+    r = api.request("/api/open", {}); check("open folder: one without repos or markdown refused", r["ok"] is False and "No Git repos" in r["error"] and m.STATE["root"] is None, r)
+    answer["v"] = ROOT
+    r = api.request("/api/open", {}); check("open folder: picked folder opens", r["ok"] and m.STATE["root"] == P(ROOT).resolve() and titles == [P(ROOT).resolve()], r)
+    r = api.request("/api/repos"); check("open folder: its repos listed", r["ok"] and "alpha" in [x["name"] for x in r["data"]], r)
+    cfg = json.load(open("/tmp/mdtest/config/config.json"))
+    check("recent: saved in the settings file", cfg.get("recent") == [str(P(ROOT).resolve())], cfg)
+    # clone into a picked folder: that folder opens with the new repo
+    os.makedirs("/tmp/mdtest/picked", exist_ok=True)
+    saved_git = dict(m.GIT_ENV); m.GIT_ENV.update({k: env[k] for k in env if k.startswith("GIT_CONFIG_")})
+    answer["v"] = "/tmp/mdtest/picked"
+    r = api.request("/api/clone", {"url": "o/gamma", "pick": True})
+    check("clone with pick: cloned and opened", r["ok"] and r["data"]["name"] == "gamma" and m.STATE["root"] == P("/tmp/mdtest/picked").resolve(), r)
+    check("clone with pick: dialog started at the last folder", picks[-1] == str(P(ROOT).resolve()), picks)
+    r = api.request("/api/clone", {"url": "o/gamma", "pick": True}); check("clone with pick: existing folder refused", r["ok"] is False and "already exists" in r["error"], r)
+    answer["v"] = None
+    r = api.request("/api/clone", {"url": "o/gamma", "pick": True}); check("clone with pick: cancel", r["ok"] and r["data"] == {"cancelled": True}, r)
+    n = len(picks); r = api.request("/api/clone", {"url": "gitlab.com/o/x", "pick": True})
+    check("clone with pick: bad URL refused before the dialog", r["ok"] is False and r["status"] == 400 and len(picks) == n, (r, picks))
+    m.GIT_ENV.clear(); m.GIT_ENV.update(saved_git)
+    r = api.request("/api/workspace")
+    check("recent: newest first", r["ok"] and r["data"]["recent"] == [str(P("/tmp/mdtest/picked").resolve()), str(P(ROOT).resolve())], r)
+    r = api.request("/api/open", {"recent": str(P(ROOT).resolve())}); check("recent: reopens a folder", r["ok"] and m.STATE["root"] == P(ROOT).resolve(), r)
+    r = api.request("/api/open", {"recent": "/tmp/mdtest/empty"}); check("recent: other folders refused", r["ok"] is False and r["status"] == 404 and m.STATE["root"] == P(ROOT).resolve(), r)
+    r = api.request("/api/open", {"recent": ["x"]}); check("recent: bad value refused", r["ok"] is False, r)
+    # start without a folder: the folder opened last opens directly; none opened yet, or now empty: start screen
+    m.STATE["root"] = None
+    check("start: last folder reopens", m.open_at_start(None) is None and m.STATE["root"] == P(ROOT).resolve(), m.STATE["root"])
+    m.STATE["root"] = None
+    check("start: a folder given wins", m.open_at_start("/tmp/mdtest/picked") is None and m.STATE["root"] == P("/tmp/mdtest/picked").resolve(), m.STATE["root"])
+    m.STATE["root"] = None
+    cfg = json.load(open("/tmp/mdtest/config/config.json"))
+    json.dump({**cfg, "recent": ["/tmp/mdtest/empty"]}, open("/tmp/mdtest/config/config.json", "w"))
+    msg = m.open_at_start(None); check("start: last folder now empty shows the start screen with why", m.STATE["root"] is None and "No Git repos" in (msg or ""), msg)
+    json.dump({**cfg, "recent": []}, open("/tmp/mdtest/config/config.json", "w"))
+    check("start: first start shows the start screen", m.open_at_start(None) is None and m.STATE["root"] is None)
+    json.dump(cfg, open("/tmp/mdtest/config/config.json", "w"))
+    m.STATE["pick_folder"] = m.STATE["on_open"] = None
+    m.STATE["root"] = P(ROOT)
+    json.dump({"backend": "auto", "folder": ROOT}, open("/tmp/mdtest/config/config.json", "w"))
+    check("recent: the one folder saved by 0.7 carries over", m.load_config()["recent"] == [ROOT], m.load_config()["recent"])
     # the claude CLI is found outside PATH too (installed after the app started)
     import tempfile as _t
     home = _t.mkdtemp(); os.makedirs(home + "/.local/bin"); open(home + "/.local/bin/claude", "w").close(); os.chmod(home + "/.local/bin/claude", 0o755)
@@ -211,6 +270,12 @@ try:
     m.setup_ssh_batch_mode(f"{ROOT}/alpha")
     check("own core.sshCommand kept", m.GIT_ENV.get("GIT_SSH_COMMAND") == "C:/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes", m.GIT_ENV.get("GIT_SSH_COMMAND"))
     subprocess.run(["git", "-C", f"{ROOT}/alpha", "config", "--unset", "core.sshCommand"])
+    import ast
+    calls = [n for n in ast.walk(ast.parse(open(m.__file__, encoding="utf-8").read()))
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("run", "Popen")
+             and getattr(n.func.value, "id", "") == "subprocess"]
+    bare = [n.lineno for n in calls if not any(k.arg is None and getattr(k.value, "id", "") == "NO_WINDOW" for k in n.keywords)]
+    check("every program start hides its console window (Windows app)", len(calls) >= 5 and not bare, bare)
     for k, v in saved.items():
         if v is not None: os.environ[k] = v
 finally:

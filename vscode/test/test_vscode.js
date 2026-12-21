@@ -80,17 +80,24 @@ function makeContext() {
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 
   let onMessage = null;
+  // media files at /, any other file at /ws/<absolute path> (like VS Code's resource URLs)
+  const webviewUrl = (p) => {
+    const rel = path.relative(path.join(EXT, 'media'), p);
+    if (!rel.startsWith('..') && !path.isAbsolute(rel)) return 'http://mde.test/' + rel.split(path.sep).join('/');
+    return 'http://mde.test/ws/' + encodeURI(p.split(path.sep).join('/').replace(/^\//, ''));
+  };
   const panel = {
     active: true,
     webview: {
       options: {}, html: '', cspSource: 'http://mde.test',
-      asWebviewUri: (u) => ({ toString: () => 'http://mde.test/' + path.relative(path.join(EXT, 'media'), u.fsPath).split(path.sep).join('/') }),
+      asWebviewUri: (u) => ({ toString: () => webviewUrl(u.fsPath) }),
       postMessage: async (m) => { await page.evaluate((x) => window.postMessage(x, '*'), m); return true; },
       onDidReceiveMessage: (cb) => { onMessage = cb; return { dispose() {} }; },
     },
     onDidDispose: () => ({ dispose() {} }),
     onDidChangeViewState: () => ({ dispose() {} }),
   };
+  let current = panel;
   const doc = makeDoc(file, vscode.EndOfLine.CRLF);
   await provider.resolveCustomTextEditor(doc, panel, {});
   check('webview html has CSP with nonce', /Content-Security-Policy/.test(panel.webview.html) && /script-src 'nonce-/.test(panel.webview.html));
@@ -99,7 +106,13 @@ function makeContext() {
   await page.addInitScript(() => { window.acquireVsCodeApi = () => ({ postMessage: (m) => window.__toHost(JSON.stringify(m)) }); });
   await page.route('http://mde.test/**', (route) => {
     const u = new URL(route.request().url());
-    if (u.pathname === '/webview') return route.fulfill({ body: panel.webview.html, contentType: 'text/html' });
+    if (u.pathname === '/webview') return route.fulfill({ body: current.webview.html, contentType: 'text/html' });
+    if (u.pathname.startsWith('/ws/')) { // workspace files (images)
+      const rel = decodeURIComponent(u.pathname.slice(4));
+      const f = path.resolve(process.platform === 'win32' ? rel : '/' + rel);
+      if (!f.startsWith(root + path.sep) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
+      return route.fulfill({ body: fs.readFileSync(f), contentType: 'image/png' });
+    }
     const f = path.join(EXT, 'media', decodeURIComponent(u.pathname));
     if (!f.startsWith(path.join(EXT, 'media')) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
     const type = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
@@ -179,6 +192,30 @@ function makeContext() {
   try { await B.runBackend({ backend: 'openrouter', anthropic: { key: '' }, openrouter: { key: '' } }, 'hi', null); } catch (e) { err = e.message; }
   check('missing key: clear message', /no API key/.test(err), err);
   srv.close();
+
+  // images: relative paths from the workspace folder show as pictures, everything else as alt text
+  fs.writeFileSync(path.join(root, 'docs', 'shot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'));
+  const picsMd = '# Pictures\n\n![Shot](shot.png)\n\n![Root](/docs/shot.png)\n\n![Web](https://example.com/x.png)\n\n![Outside](../../outside.png)\n\n![Missing](nope.png)\n\nText.\n';
+  const picsFile = path.join(root, 'docs', 'pics.md');
+  fs.writeFileSync(picsFile, picsMd);
+  const pics = makeDoc(picsFile, vscode.EndOfLine.LF);
+  current = { ...panel, webview: { ...panel.webview, options: {}, html: '' } };
+  await provider.resolveCustomTextEditor(pics, current, {});
+  check('webview may read the workspace folder', (current.webview.options.localResourceRoots || []).some((u) => u.fsPath === root), current.webview.options.localResourceRoots);
+  await page.goto('http://mde.test/webview');
+  await page.locator('#editor h1').waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('#editor img.md-img')].filter((i) => i.complete && i.naturalWidth > 0).length === 2, null, { timeout: 5000 }).catch(() => {});
+  const shown = await page.$$eval('#editor img.md-img', (els) => els.map((e) => e.alt + ':' + e.naturalWidth));
+  check('relative and root images show as pictures', JSON.stringify(shown) === JSON.stringify(['Shot:1', 'Root:1']), shown);
+  await page.waitForFunction(() => document.querySelectorAll('#editor .md-image').length === 3, null, { timeout: 3000 }).catch(() => {});
+  const alts = await page.$$eval('#editor .md-image', (els) => els.map((e) => e.textContent));
+  check('web, outside and missing images show alt text', JSON.stringify(alts) === JSON.stringify(['Web', 'Outside', 'Missing']), alts);
+  await page.locator('#editor p', { hasText: 'Text.' }).click();
+  await page.keyboard.press('End'); await page.keyboard.type(' More.');
+  await new Promise((r) => setTimeout(r, 400));
+  check('image markdown kept on edit', pics.getText() === picsMd.replace('Text.', 'Text. More.'), pics.getText());
+  // the missing image is meant to fail: drop its load error
+  for (let i = errs.length - 1; i >= 0; i--) if (/404/.test(errs[i])) errs.splice(i, 1);
 
   check('no console or page errors', errs.length === 0, errs);
   await browser.close();

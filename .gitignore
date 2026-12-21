@@ -7,3 +7,5 @@ vscode/media/
 vscode/LICENSE
 vscode/*.vsix
 vscode/themes/
+.worktrees/
+.claude/worktrees/

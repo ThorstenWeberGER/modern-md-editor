@@ -1,5 +1,5 @@
 // Editor bundle entry. Build: npm run build  (writes static/editor.js)
-import { Editor, Extension } from '@tiptap/core'
+import { Editor, Extension, Node } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
 import Table from '@tiptap/extension-table'
@@ -9,6 +9,7 @@ import TableCell from '@tiptap/extension-table-cell'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { Markdown } from 'tiptap-markdown'
+import { MarkdownSerializerState } from '@tiptap/pm/markdown'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
@@ -91,16 +92,109 @@ function Slash(cb) {
   })
 }
 
+// Raw HTML (blocks, tags inside a line, comments) is kept byte for byte. markdown-it hands it over as
+// html_block / html_inline tokens; we turn each into an empty placeholder element carrying the raw text,
+// so the HTML itself never reaches the DOM (never rendered, never run).
+const escAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+function rawHtmlSetup(md) {
+  // A line break inside a paragraph is a space. tiptap-markdown deletes a "\n" that follows an inline element
+  // ("**Download:**\n[Windows]" became "**Download:**[Windows]"), so emit the space ourselves.
+  md.renderer.rules.softbreak = () => ' '
+  md.renderer.rules.html_block = (tokens, i) => `<div data-md-html="${escAttr(tokens[i].content.replace(/\n+$/, ''))}"></div>`
+  md.renderer.rules.html_inline = (tokens, i) => `<span data-md-html-inline="${escAttr(tokens[i].content)}"></span>`
+}
+const HtmlBlock = Node.create({
+  name: 'htmlBlock',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes() { return { html: { default: '', parseHTML: (el) => el.getAttribute('data-md-html') || '', renderHTML: () => ({}) } } },
+  parseHTML() { return [{ tag: 'div[data-md-html]' }] },
+  renderHTML({ node }) { return ['div', { class: 'md-html', 'data-md-html': node.attrs.html, contenteditable: 'false', title: 'HTML, kept as written. Edit it in Markdown mode.' }, node.attrs.html] },
+  addStorage() {
+    return {
+      markdown: {
+        serialize(state, node) { state.text(node.attrs.html, false); state.closeBlock(node) },
+        parse: { setup: rawHtmlSetup },
+      },
+    }
+  },
+})
+const HtmlInline = Node.create({
+  name: 'htmlInline',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() { return { html: { default: '', parseHTML: (el) => el.getAttribute('data-md-html-inline') || '', renderHTML: () => ({}) } } },
+  parseHTML() { return [{ tag: 'span[data-md-html-inline]' }] },
+  renderHTML({ node }) { return ['span', { class: 'md-html-inline', 'data-md-html-inline': node.attrs.html, contenteditable: 'false', title: 'HTML, kept as written' }, node.attrs.html] },
+  addStorage() {
+    return { markdown: { serialize(state, node) { state.text(node.attrs.html, false) }, parse: {} } }
+  },
+})
+// Images keep their markdown src. A host may show them (opts.imageUrl turns a src into a loadable URL, or null);
+// otherwise, and when the file does not load, the alt text shows. Copy and paste carry the original src.
+function makeImage(imageUrl) {
+  const altBox = (node) => {
+    const s = document.createElement('span')
+    s.className = 'md-image'
+    s.title = node.attrs.src || ''
+    s.textContent = node.attrs.alt || node.attrs.src || 'image'
+    return s
+  }
+  return Node.create({
+    name: 'image',
+    group: 'inline',
+    inline: true,
+    atom: true,
+    draggable: true,
+    addAttributes() {
+      return {
+        src: { default: null, parseHTML: (el) => el.getAttribute('data-md-src') || el.getAttribute('src') },
+        alt: { default: null, parseHTML: (el) => el.getAttribute('data-md-alt') || el.getAttribute('alt') },
+        title: { default: null },
+      }
+    },
+    parseHTML() { return [{ tag: 'span[data-md-src]' }, { tag: 'img[src]' }] },
+    renderHTML({ node }) {
+      return ['span', { class: 'md-image', 'data-md-src': node.attrs.src || '', 'data-md-alt': node.attrs.alt || '', title: node.attrs.src || '' }, node.attrs.alt || node.attrs.src || 'image']
+    },
+    addNodeView() {
+      return ({ node }) => {
+        let url = null
+        try { url = imageUrl && node.attrs.src ? imageUrl(node.attrs.src) : null } catch (e) { url = null }
+        if (!url) return { dom: altBox(node), ignoreMutation: () => true }
+        const dom = document.createElement('span')
+        dom.className = 'md-img-wrap'
+        const img = document.createElement('img')
+        img.className = 'md-img'
+        img.alt = node.attrs.alt || ''
+        img.title = node.attrs.title || node.attrs.alt || node.attrs.src
+        img.draggable = false
+        img.addEventListener('error', () => dom.replaceChildren(altBox(node)))
+        img.src = url
+        dom.appendChild(img)
+        return { dom, ignoreMutation: () => true }
+      }
+    },
+  })
+}
+
 function create(el, opts) {
   opts = opts || {}
   const editor = new Editor({
     element: el,
     extensions: [
       StarterKit,
-      Link.configure({ openOnClick: false }),
+      // The Link extension's own check rejects relative links with a folder ("docs/x.md": its "\-" in a template
+      // string turns into a range without "/"). Allow every link except script-like schemes.
+      Link.configure({ openOnClick: false, isAllowedUri: (url) => !/^(?:javascript|vbscript|data):/i.test((url || '').replace(/[\u0000-\u0020\u00a0\u1680\u180e\u2000-\u2029\u205f\u3000]/g, '')) }),
       Table, TableRow, TableHeader, TableCell,
       TaskList, TaskItem.configure({ nested: true }),
-      Markdown.configure({ html: false, bulletListMarker: '-', tightLists: true, linkify: false }),
+      HtmlBlock, HtmlInline, makeImage(opts.imageUrl),
+      // html: true lets markdown-it recognise HTML; HtmlBlock/HtmlInline keep it as raw text.
+      Markdown.configure({ html: true, bulletListMarker: '-', tightLists: true, linkify: false }),
       Anchors(opts),
       Slash(opts),
     ],
@@ -110,7 +204,89 @@ function create(el, opts) {
     onFocus: () => opts.onSelection && opts.onSelection(),
     onBlur: () => opts.onBlur && opts.onBlur(),
   })
+  // tiptap-markdown 0.8 patches bold/italic delimiters by counting characters in the output. prosemirror-markdown
+  // 1.14 buffers those delimiters and places them correctly itself, so the patch cuts "**" away (bold at the start
+  // of a table cell, bold around `code`). Serialize with the plain prosemirror-markdown state instead.
+  const ser = editor.storage.markdown.serializer
+  ser.serialize = (content) => {
+    const state = new MarkdownSerializerState(ser.nodes, ser.marks, { hardBreakNodeName: 'hardBreak' })
+    state.renderContent(content)
+    return state.out
+  }
   const md = () => editor.storage.markdown
+
+  // Keep the file as written. On load we cut the source into its top-level blocks (markdown-it line maps) and pair
+  // block i with top-level node i. On save, a node whose markdown is unchanged gets its original source text back,
+  // with the original blank lines around it; only new or edited blocks are written by the serializer.
+  let orig = null
+  const serNode = (node) => ser.serialize(editor.schema.topNodeType.create(null, [node])).replace(/\n+$/, "")
+  function sourceBlocks(text) {
+    let tokens
+    try { tokens = md().parser.md.parse(text, {}) } catch (e) { return null }
+    const starts = [0]
+    for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1)
+    const lineEnd = (b) => (b + 1 < starts.length ? starts[b + 1] - 1 : text.length)
+    const blocks = []
+    for (const t of tokens) {
+      if (t.level !== 0 || t.nesting === -1 || !t.map) continue
+      const from = starts[t.map[0]]
+      let to = lineEnd(t.map[1] - 1)
+      while (to > from && /\s/.test(text[to - 1])) to--
+      if (blocks.length && from < blocks[blocks.length - 1].to) return null
+      blocks.push({ from, to, src: text.slice(from, to) })
+    }
+    return blocks
+  }
+  function remember(text) {
+    orig = null
+    const blocks = sourceBlocks(text)
+    const doc = editor.state.doc
+    if (!blocks || !blocks.length || blocks.length !== doc.childCount) return
+    doc.forEach((node, _, i) => { blocks[i].ser = serNode(node) })
+    blocks.forEach((b, i) => { b.gap = i + 1 < blocks.length ? text.slice(b.to, blocks[i + 1].from) : '' })
+    orig = { blocks, lead: text.slice(0, blocks[0].from), tail: text.slice(blocks[blocks.length - 1].to) }
+  }
+  // Pair current nodes with original blocks: same prefix, same suffix, longest common subsequence in between.
+  function pairs(a, b) {
+    const n = a.length, m = b.length, out = new Array(m).fill(-1)
+    let s = 0
+    while (s < n && s < m && a[s] === b[s]) { out[s] = s; s++ }
+    let e = 0
+    while (e < n - s && e < m - s && a[n - 1 - e] === b[m - 1 - e]) { out[m - 1 - e] = n - 1 - e; e++ }
+    const A = a.slice(s, n - e), B = b.slice(s, m - e), N = A.length, M = B.length
+    if (!N || !M || N * M > 4e6) return out
+    const w = M + 1, dp = new Uint32Array((N + 1) * w)
+    for (let i = N - 1; i >= 0; i--) for (let j = M - 1; j >= 0; j--) {
+      dp[i * w + j] = A[i] === B[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1])
+    }
+    let i = 0, j = 0
+    while (i < N && j < M) {
+      if (A[i] === B[j]) { out[s + j] = s + i; i++; j++ }
+      else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) i++
+      else j++
+    }
+    return out
+  }
+  function markdown() {
+    if (!orig) return md().getMarkdown()
+    const nodes = []
+    editor.state.doc.forEach((node) => nodes.push(serNode(node)))
+    const ob = orig.blocks
+    const map = pairs(ob.map((b) => b.ser), nodes)
+    const used = new Set()
+    let out = orig.lead
+    nodes.forEach((s, j) => {
+      const k = map[j]
+      if (j > 0) {
+        const pk = map[j - 1]
+        if (k >= 0 && pk === k - 1) { out += ob[pk].gap; used.add(pk) } else out += '\n\n'
+      }
+      out += k >= 0 ? ob[k].src : s
+    })
+    // Text between blocks that is not a block itself (link reference definitions) is kept even when its neighbours changed.
+    ob.forEach((b, i) => { if (!used.has(i) && b.gap.trim()) out += '\n\n' + b.gap.trim() })
+    return out + orig.tail
+  }
 
   const COMMANDS = {
     bold: (c) => c.toggleBold(),
@@ -131,8 +307,8 @@ function create(el, opts) {
 
   return {
     // Loading a file must not be undoable: undo would empty the editor.
-    setMarkdown(text) { editor.chain().setMeta('addToHistory', false).setContent(text, false).run() },
-    getMarkdown() { return md().getMarkdown() },
+    setMarkdown(text) { editor.chain().setMeta('addToHistory', false).setContent(text, false).run(); remember(text) },
+    getMarkdown() { return markdown() },
     // Current selection as markdown plus its positions and screen rectangle, or null if empty.
     getSelection() {
       const sel = editor.state.selection

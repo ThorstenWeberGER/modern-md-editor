@@ -2,7 +2,6 @@
   const $ = (id) => document.getElementById(id);
   const token = new URLSearchParams(location.search).get('t') || '';
   const FM_RE = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
-  const HTML_RE = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>\n]*)?\/?>|<!--/;
   const SLASH_ITEMS = [
     { id: 'h1', label: 'Heading 1' }, { id: 'h2', label: 'Heading 2' }, { id: 'h3', label: 'Heading 3' },
     { id: 'bullet', label: 'Bullet list' }, { id: 'ordered', label: 'Numbered list' }, { id: 'task', label: 'Task list' },
@@ -18,7 +17,7 @@
   // ---- settings (kept in this browser only)
   const SKINS = [
     ['quiet', 'Quiet'], ['git', 'Git block'], ['contact', 'Contact sheet'], ['departure', 'Departure board'],
-    ['riso', 'Risograph'], ['darkroom', 'Darkroom'], ['distill', 'Distillation'],
+    ['riso', 'Risograph'], ['darkroom', 'Darkroom'], ['distill', 'Distillation'], ['dark2026', 'Dark 2026'],
   ];
   // A host replaces the local server: the hosted preview and the VS Code plugin set window.MDE_HOST.
   const HOST = window.MDE_HOST || null;
@@ -58,10 +57,6 @@
   function splitFrontMatter(text) {
     const m = text.match(FM_RE);
     return m ? [m[0], text.slice(m[0].length)] : ['', text];
-  }
-  function hasRiskyHtml(text) {
-    const noCode = text.replace(/^(```|~~~)[\s\S]*?^\1/gm, '').replace(/`[^`\n]*`/g, '');
-    return HTML_RE.test(noCode);
   }
   function reformatCount(a, b) {
     const norm = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -239,7 +234,6 @@
   function toFormattedMode() {
     if (S.mode === 'fmt') return;
     const text = $('source').value;
-    if (hasRiskyHtml(text) && !confirm('This file has HTML or comments. The formatted editor can damage them when you save. Switch anyway?')) return;
     if (!confirmThreads('Switching to Formatted mode')) return;
     const wasDirty = S.dirty;
     const [fm, body] = splitFrontMatter(text);
@@ -336,24 +330,14 @@
     }
   }
   function showContent(content) {
-    const j = { content };
-    {
-      if (hasRiskyHtml(j.content)) {
-        $('source').value = j.content;
-        showMode('md');
-        S.baseline = j.content;
-        showNotice('This file contains HTML or comments the formatted editor would damage, so it opened in Markdown mode.');
-      } else {
-        const [fm, body] = splitFrontMatter(j.content);
-        S.frontMatter = fm;
-        ed.setMarkdown(body);
-        showMode('fmt');
-        S.baseline = fullText();
-        const n = reformatCount(j.content, S.baseline);
-        showNotice(n ? 'The formatted editor will restyle about ' + n + ' line(s) of this file when you save. Use Markdown mode to keep exact control.' : '');
-      }
-      S.dirty = false;
-    }
+    const [fm, body] = splitFrontMatter(content);
+    S.frontMatter = fm;
+    ed.setMarkdown(body);
+    showMode('fmt');
+    S.baseline = fullText();
+    const n = reformatCount(content, S.baseline);
+    showNotice(n ? 'The formatted editor will restyle about ' + n + ' line(s) of this file when you save. Use Markdown mode to keep exact control.' : '');
+    S.dirty = false;
   }
   // The file changed outside this editor (VS Code text editor, git, undo there): show the new text.
   function reloadFromHost(content) {
@@ -793,6 +777,68 @@
     document.addEventListener('mousedown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) show(false); });
   }
 
+  // ---- start screen (desktop window only): open a folder, clone into a picked folder, recent folders
+  const DESKTOP = !!(HOST && HOST.desktop);
+  const W = { name: null, busy: false };
+  function wStatus(msg, kind) {
+    const p = $('w-status');
+    p.textContent = msg || '';
+    p.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  async function showWelcome(msg) {
+    const ws = await api('/api/workspace');
+    W.name = ws.name;
+    const ul = $('w-recent');
+    ul.textContent = '';
+    for (const f of ws.recent) {
+      const b = el('button');
+      b.type = 'button'; b.title = f;
+      b.append(el('span', '', f.split(/[\\/]/).filter(Boolean).pop() || f), el('span', 'w-path', f));
+      b.onclick = () => openFolder({ recent: f });
+      ul.appendChild(el('li')).appendChild(b);
+    }
+    $('w-recent-sec').hidden = !ws.recent.length;
+    $('w-back').hidden = !ws.root;
+    $('w-back').textContent = ws.root ? 'Back to ' + ws.name : '';
+    $('w-clone-row').hidden = true;
+    wStatus(msg || '', msg ? 'bad' : '');
+    $('welcome').hidden = false;
+    $('w-open').focus();
+  }
+  function hideWelcome() { $('welcome').hidden = true; }
+  // One call to Python at a time; the start screen is locked only while it waits (the folder loads afterwards).
+  async function wBusy(label, fn) {
+    if (W.busy) return null;
+    W.busy = true; wStatus(label);
+    const all = document.querySelectorAll('#welcome button, #welcome input');
+    all.forEach((x) => { x.disabled = true; });
+    try {
+      const r = await fn();
+      if (r && r.cancelled) { wStatus(''); return null; }
+      return r;
+    } catch (e) { wStatus(e.message, 'bad'); return null; } finally {
+      W.busy = false;
+      all.forEach((x) => { x.disabled = false; });
+    }
+  }
+  async function openFolder(body) {
+    const r = await wBusy(body.recent ? 'Opening…' : 'Choose a folder in the dialog…', () => api('/api/open', body));
+    if (r) await enterFolder();
+  }
+  async function cloneToFolder() {
+    const url = $('w-clone-url').value.trim();
+    if (!url) { $('w-clone-url').focus(); return; }
+    const r = await wBusy('Choose where the clone goes, then wait for git…', () => api('/api/clone', { url, pick: true }));
+    if (!r) return;
+    $('w-clone-url').value = '';
+    await enterFolder(r.name);
+    setStatus('Cloned ' + r.name + '.', 'ok');
+  }
+  async function enterFolder(select) {
+    hideWelcome();
+    try { await loadRepos(select); } catch (e) { setStatus(e.message, 'bad'); }
+  }
+
   // ---- wire up
   function init() {
     buildSettings();
@@ -802,6 +848,7 @@
       onBlur: () => setTimeout(() => { if (!insideFloating(document.activeElement)) hideBubble(); }, 0),
       onSlash, onSlashKey,
       onAnchorClick: (id) => { if (thread(id) && S.active !== id) activate(id, false); },
+      imageUrl: HOST && HOST.imageUrl ? HOST.imageUrl : null, // only the VS Code plugin shows images
     });
     $('source').addEventListener('input', () => { shiftMdAnchors(); scheduleDirty(); });
     $('repo').onchange = async (e) => {
@@ -839,6 +886,21 @@
     addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
     renderState();
     if (EMBEDDED) HOST.reload = reloadFromHost;
+    if (DESKTOP) {
+      $('open-folder').hidden = false;
+      $('open-folder').onclick = () => { if (confirmDiscard()) showWelcome().catch((e) => setStatus(e.message, 'bad')); };
+      $('w-open').onclick = () => openFolder({});
+      $('w-clone').onclick = () => { const r = $('w-clone-row'); r.hidden = !r.hidden; if (!r.hidden) $('w-clone-url').focus(); };
+      $('w-clone-go').onclick = cloneToFolder;
+      $('w-clone-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') cloneToFolder(); });
+      $('w-back').onclick = hideWelcome;
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('welcome').hidden && !$('w-back').hidden && !W.busy) hideWelcome(); });
+      // A folder given at start is already open; otherwise (or if it held nothing) the start screen shows.
+      api('/api/workspace')
+        .then((ws) => (ws.root ? loadRepos() : showWelcome(new URLSearchParams(location.search).get('msg') || '')))
+        .catch((e) => setStatus(e.message, 'bad'));
+      return;
+    }
     loadRepos()
       .then(() => { if (EMBEDDED && HOST.file) return openFile(HOST.file); })
       .catch((e) => setStatus(e.message, 'bad'));

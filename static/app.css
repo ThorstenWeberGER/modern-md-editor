@@ -66,6 +66,22 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 
 .app { display: flex; height: 100%; }
 
+/* ---- Start screen (desktop window: no folder open yet, or Open folder) */
+.welcome { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow: auto; padding: 24px; background: var(--ground); }
+.welcome-box { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 8px; }
+.welcome-brand { font-size: 30px; margin-bottom: 0; }
+.welcome-sub { margin: 0 0 18px; color: var(--ink-soft); }
+.welcome h2 { margin: 10px 0 2px; }
+.w-action { justify-content: flex-start; gap: 12px; padding: 12px 14px; text-align: left; }
+.w-action .ico { width: 20px; height: 20px; }
+.w-action .hint { display: block; color: var(--ink-soft); font-size: 12.5px; font-weight: 400; }
+.w-recent { list-style: none; margin: 0; padding: 0; }
+.w-recent button { width: 100%; justify-content: flex-start; gap: 10px; padding: 6px 8px; border-color: transparent; background: transparent; text-align: left; }
+.w-recent .w-path { color: var(--ink-soft); font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.w-back { align-self: flex-start; margin-top: 14px; }
+.brand-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.brand-row #open-folder { padding: 5px 7px; }
+
 /* ---- Left sidebar */
 .side { width: 290px; flex: none; display: flex; flex-direction: column; background: var(--rail); border-right: 1px solid var(--line); min-height: 0; }
 .git { display: flex; flex-direction: column; gap: 8px; padding: 18px 16px 16px; border-bottom: 1px solid var(--line); }
@@ -200,6 +216,14 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .ProseMirror code { font-family: var(--mono); font-size: .84em; background: var(--rail); padding: 1px 5px; border-radius: 4px; }
 .ProseMirror pre { background: var(--rail); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; overflow: auto; white-space: pre; font-size: 14px; line-height: 1.55; }
 .ProseMirror pre code { background: none; padding: 0; font-size: inherit; }
+/* Raw HTML and images: kept as written, shown as text, never rendered */
+.ProseMirror .md-html { font: 13px/1.5 var(--mono); color: var(--ink-soft); background: var(--rail); border: 1px dashed var(--line); border-radius: var(--r); padding: 6px 12px; margin: .6em 0; white-space: pre-wrap; overflow-wrap: anywhere; opacity: .85; cursor: default; }
+.ProseMirror .md-html-inline { font: .8em var(--mono); background: var(--rail); border: 1px dashed var(--line); border-radius: 4px; padding: 0 4px; opacity: .85; }
+.ProseMirror .md-image { display: inline-block; font-size: .85em; background: var(--rail); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; }
+.ProseMirror .md-image::before { content: "\1F5BC\FE0E  "; }
+.ProseMirror .md-img-wrap { display: inline-block; max-width: 100%; vertical-align: bottom; }
+.ProseMirror .md-img { display: block; max-width: 100%; height: auto; border-radius: 4px; }
+.ProseMirror .ProseMirror-selectednode { outline: 2px solid var(--focus); }
 .ProseMirror blockquote { margin-left: 0; padding: 2px 0 2px 18px; border-left: 2px solid var(--line-strong); color: var(--ink-soft); }
 .ProseMirror hr { border: 0; border-top: 1px solid var(--line); margin: 1.6em 0; }
 .ProseMirror table { border-collapse: collapse; width: 100%; table-layout: fixed; font: 15px/1.5 var(--ui); }
@@ -367,6 +391,20 @@ html[data-skin="distill"] {
 html[data-skin="distill"] .bar { border-bottom: 0; background: linear-gradient(90deg, #ebd9a6 0 25%, #d9a441 25% 50%, #b8642f 50% 75%, #5b2e1f 75%) bottom / 100% 4px no-repeat, var(--ground); padding-bottom: 13px; }
 html[data-skin="distill"] .t-quote { font-family: "Newsreader", serif; }
 
+/* Dark 2026: the colours of VS Code's built-in "2026 Dark" theme; system fonts, no font files */
+html[data-skin="dark2026"] {
+  --ground: #191a1b; --panel: #121314; --rail: #191a1b; --hover: #262728; --tint: #313233; --line: #2a2b2c; --line-strong: #3c3e40;
+  --ink: #bbbebf; --ink-2: #a6a9aa; --ink-soft: #9a9a9a; --btn: #297aa0; --btn-hi: #2b7da3; --btn-ink: #ffffff; --btn-icon: #cfe9f5;
+  --clay: #5aaad0; --mark: #1d3440; --mark-on: #24475a; --mark-line: #3994bc; --warn: #cca700; --warn-bg: #352a05; --warn-line: #b89500;
+  --err: #f48771; --focus: #3994bc; --ins: #1f3324; --ins-ink: #73c991; --del: #3a1d1d; --del-ink: #f48771;
+  --ui: system-ui, "Segoe UI", -apple-system, sans-serif; --doc: system-ui, "Segoe UI", -apple-system, sans-serif;
+  --mono: "Cascadia Mono", ui-monospace, Consolas, monospace; --head: var(--ui);
+  --shadow-pop: 0 10px 28px -8px rgba(0, 0, 0, .6), 0 1px 3px rgba(0, 0, 0, .4);
+  color-scheme: dark;
+}
+html[data-skin="dark2026"] .seg button.on { box-shadow: 0 0 0 1px var(--line-strong); }
+html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
+
 /* Swatches in the skin picker */
 .sw[data-s="quiet"] i:nth-child(1) { --c: #faf9f5; } .sw[data-s="quiet"] i:nth-child(2) { --c: #2b2a27; } .sw[data-s="quiet"] i:nth-child(3) { --c: #c2613f; }
 .sw[data-s="git"] i:nth-child(1) { --c: #eef1f8; } .sw[data-s="git"] i:nth-child(2) { --c: #1f2bb5; } .sw[data-s="git"] i:nth-child(3) { --c: #ffc34d; }
@@ -375,6 +413,7 @@ html[data-skin="distill"] .t-quote { font-family: "Newsreader", serif; }
 .sw[data-s="riso"] i:nth-child(1) { --c: #f3ebda; } .sw[data-s="riso"] i:nth-child(2) { --c: #22328f; } .sw[data-s="riso"] i:nth-child(3) { --c: #ff48b0; }
 .sw[data-s="darkroom"] i:nth-child(1) { --c: #c99320; } .sw[data-s="darkroom"] i:nth-child(2) { --c: #1a1306; } .sw[data-s="darkroom"] i:nth-child(3) { --c: #e8b33a; }
 .sw[data-s="distill"] i:nth-child(1) { --c: #f1ece1; } .sw[data-s="distill"] i:nth-child(2) { --c: #5b2e1f; } .sw[data-s="distill"] i:nth-child(3) { --c: #d9a441; }
+.sw[data-s="dark2026"] i:nth-child(1) { --c: #121314; } .sw[data-s="dark2026"] i:nth-child(2) { --c: #297aa0; } .sw[data-s="dark2026"] i:nth-child(3) { --c: #bbbebf; }
 
 /* ---- Medium screens: Claude panel below the editor */
 @media (max-width: 1100px) {

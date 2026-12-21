@@ -18,6 +18,16 @@
     changed(text) { vscode.postMessage({ type: 'changed', text }); },
     save() { vscode.postMessage({ type: 'save' }); },
     setPref(key, value) { vscode.postMessage({ type: 'pref', key, value: String(value) }); },
+    // A relative image path becomes a webview URL inside the workspace folder; anything else stays alt text.
+    imageUrl(src) {
+      if (!init.imageRoot || !init.imageDir || typeof src !== 'string') return null;
+      src = src.trim();
+      if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//') || src.startsWith('\\')) return null;
+      const root = new URL(init.imageRoot.replace(/\/$/, '') + '/').href;
+      const url = src.startsWith('/') ? new URL(src.slice(1), root) : new URL(src, init.imageDir.replace(/\/$/, '') + '/');
+      url.hash = '';
+      return url.href.startsWith(root) ? url.href : null;
+    },
     reload: null, // set by app.js
   };
   window.addEventListener('message', (e) => {

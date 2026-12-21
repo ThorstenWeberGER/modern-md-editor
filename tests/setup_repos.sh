@@ -1,12 +1,12 @@
 set -e
-rm -rf /tmp/mdtest/remotes /tmp/mdtest/work /tmp/mdtest/gamma-seed; mkdir -p /tmp/mdtest/remotes /tmp/mdtest/work
+rm -rf /tmp/mdtest/remotes /tmp/mdtest/work /tmp/mdtest/gamma-seed /tmp/mdtest/picked /tmp/mdtest/empty; mkdir -p /tmp/mdtest/remotes /tmp/mdtest/work
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 cd /tmp/mdtest
 for r in alpha beta; do git init -q --bare remotes/$r.git; git clone -q remotes/$r.git work/$r 2>/dev/null; done
 cd work/alpha && git checkout -q -b main 2>/dev/null
 printf -- '---\ntitle: Hello\ntags: [a]\n---\n# Alpha readme\n\nSome *text* here.\n\n- one\n- two\n' > README.md
 mkdir docs && printf '# Guide\r\n\r\nWindows line endings.\r\n\r\nSecond paragraph.\r\n' > docs/guide.md
-printf '# Html page\n\n<!-- keep me -->\n\n<div align="center">hi</div>\n' > docs/html.md
+printf '# Html page\n\n<!-- keep me -->\n\n<div align="center">hi</div>\n\nPress <kbd>Ctrl</kbd> **now**, see [guide](docs/guide.md).\n\n![logo](img/logo.png)\n\n| A | B |\n|---|---|\n| **Look** | x |\n\n- **Rule `x` here.** Text\n\n**Download:**\n[Win](w.exe)\n' > docs/html.md
 git add README.md docs && git commit -qm init && git push -q -u origin main 2>/dev/null; echo untracked > untracked.md; echo "not markdown" > notes.txt
 cd ../beta && git checkout -q -b main 2>/dev/null; printf '# Beta\n\nHello beta.\n' > beta.md; git add . && git commit -qm init && git push -q -u origin main 2>/dev/null
 # local folder without Git: notes/ (and a folder without markdown, which is not listed)

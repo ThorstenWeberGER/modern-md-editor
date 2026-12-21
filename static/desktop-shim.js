@@ -7,6 +7,7 @@
     else window.addEventListener('pywebviewready', () => resolve(), { once: true });
   });
   window.MDE_HOST = {
+    desktop: true, // can open folders: the start screen and the Open folder button
     async api(url, body) {
       await ready;
       const r = await window.pywebview.api.request(url, body || null);

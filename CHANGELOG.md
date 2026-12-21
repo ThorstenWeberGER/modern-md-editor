@@ -2,6 +2,27 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release is a pre-release: things may still change between minor versions.
 
+## 0.8.2 (2026-12-21)
+
+- **Images in the VS Code plugin:** images with a path relative to the file (`docs/shot.png`) or to the workspace folder (`/docs/shot.png`) now show as pictures, as wide as the page at most. Web images (`https://...`), paths outside the workspace folder and missing files still show their alt text. The markdown is saved exactly as written. The local app and the executables still show the alt text.
+
+## 0.8.1 (2026-12-21)
+
+- **No more restyle notice on normal files:** the formatted editor keeps every block you did not change exactly as written (line breaks inside a paragraph, `|---|` table rows, blank lines, list numbers). Only blocks you edit are written in its own style. Before, opening a file such as this README warned that about 7 lines would be restyled on save.
+
+## 0.8.0 (2026-12-21)
+
+- **Start screen instead of a folder dialog:** without a folder on the command line, the window opens at once and shows a start screen in its middle, like VS Code's welcome page. **Open folder** picks a folder in a dialog. **Clone Git repo** takes `owner/name` or a GitHub URL, asks where the clone goes, clones it and opens that folder. **Recent** lists the last 5 folders. A folder given on the command line still opens directly.
+- **Last folder opens directly:** after the first start, the app reopens the folder opened last, without a dialog or the start screen.
+- **Switch folders without a restart:** a folder button next to the app name returns to the start screen (desktop window only).
+
+## 0.7.1 (2026-12-21)
+
+- **New skin, Dark 2026:** a dark skin in the colours of VS Code's "2026 Dark" theme (Settings, Skin).
+- **No more empty windows in the Windows app:** git and the Claude CLI now run without a console window. Before, the Windows file opened an empty black window for every git call, several per repo while the file list loaded.
+- **Files with HTML open formatted:** files with HTML tags or comments (such as this project's README with `<details>`) no longer drop to Markdown mode with a warning. HTML shows as a grey box or chip with its raw text and is saved exactly as written. Images are kept too (before, saving removed them).
+- **Fixed damage on save:** bold text at the start of a table cell or around inline code lost its `**`, a line break right after bold text or a link lost its space, and relative links with a folder (`docs/guide.md`) lost their link.
+
 ## 0.7.0 (2026-12-21)
 
 - **Own window instead of the browser:** the local app and the Windows file open the editor in a window of their own (Edge WebView2 through pywebview). No web server, no port, no token: the page calls Python directly. The Windows file opens no console window. Without a folder on the command line, the app asks for one and remembers it. `--browser` keeps the old way; the macOS and Linux files still use the browser.

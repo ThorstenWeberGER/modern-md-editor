@@ -112,14 +112,21 @@ class EditorProvider {
   // ---- the editor
   async resolveCustomTextEditor(document, panel) {
     const webview = panel.webview;
-    webview.options = { enableScripts: true, localResourceRoots: [this.media] };
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+    // Images: the webview may also read the workspace folder (or the file's own folder), for <img> only (CSP).
+    const isFile = document.uri.scheme === undefined || document.uri.scheme === 'file';
+    const imageRoot = isFile ? (folder ? folder.uri : vscode.Uri.file(path.dirname(document.uri.fsPath))) : null;
+    webview.options = { enableScripts: true, localResourceRoots: imageRoot ? [this.media, imageRoot] : [this.media] };
     const relPath = folder ? path.relative(folder.uri.fsPath, document.uri.fsPath).split(path.sep).join('/') : path.basename(document.uri.fsPath);
     const branch = gitBranch(folder);
     const norm = (t) => t.replace(/\r\n/g, '\n');
     let lastFromWebview = null;
     const prefs = { ...(this.context.globalState.get('mde.prefs') || {}) };
-    webview.html = this.html(webview, { file: relPath, folder: folder ? folder.name : '', branch, prefs });
+    const images = imageRoot ? {
+      imageRoot: webview.asWebviewUri(imageRoot).toString(),
+      imageDir: webview.asWebviewUri(vscode.Uri.file(path.dirname(document.uri.fsPath))).toString(),
+    } : {};
+    webview.html = this.html(webview, { file: relPath, folder: folder ? folder.name : '', branch, prefs, ...images });
     this.activeUri = document.uri;
 
     const post = (msg) => webview.postMessage(msg);

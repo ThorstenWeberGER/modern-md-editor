@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Modern MD Editor. Edits markdown files in Git repos and plain folders.
 
-Usage: python md_editor.py [FOLDER]                 own window (needs pywebview; asks for a folder if none is given)
+Usage: python md_editor.py [FOLDER]                 own window (needs pywebview; start screen if no folder is given)
        python md_editor.py FOLDER --browser         local server, opens the browser
        python md_editor.py FOLDER --no-browser      local server only (tests)
 See SPEC.md for scope and rules. Python 3.8+. Standard library only, except pywebview for the window.
 """
-__version__ = "0.7.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
+__version__ = "0.8.2"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
 
 import argparse
 import base64
@@ -26,7 +26,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import url2pathname
 
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # _MEIPASS: inside a packaged executable
@@ -42,6 +42,8 @@ MAX_BODY = 8 * 1024 * 1024
 MAX_ASK_CHARS = 150_000
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+# The Windows app has no console: without this flag every git or claude call opens an empty console window.
+NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 CLI_ARGS = ["-p", "--setting-sources", "project,local"]  # never the user's hooks, MCP servers or permissions
 MAX_RULES = 20_000
 
@@ -53,7 +55,8 @@ def personal_rules_file():
     return f if f.is_file() else None
 CLONE_RE = re.compile(r"^(?:https://github\.com/|git@github\.com:)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 
-STATE = {"root": None, "token": None}
+STATE = {"root": None, "token": None, "pick_folder": None, "on_open": None}  # desktop window: folder dialog, title
+MAX_RECENT = 5
 SAVE_LOCK = threading.Lock()
 
 
@@ -71,7 +74,7 @@ def git(repo, *args, check=True, timeout=120):
         p = subprocess.run(
             ["git", "-C", str(repo), *args],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=timeout, env=GIT_ENV,
+            timeout=timeout, env=GIT_ENV, **NO_WINDOW,
         )
     except FileNotFoundError:
         raise ApiError(500, "git is not installed or not on PATH")
@@ -90,7 +93,7 @@ def setup_ssh_batch_mode(root):
     if not cmd:
         try:
             cmd = subprocess.run(["git", "-C", str(root), "config", "--get", "core.sshCommand"], capture_output=True,
-                                 text=True, encoding="utf-8", errors="replace", timeout=20).stdout.strip()
+                                 text=True, encoding="utf-8", errors="replace", timeout=20, **NO_WINDOW).stdout.strip()
         except (OSError, subprocess.TimeoutExpired):
             cmd = ""
     GIT_ENV["GIT_SSH_COMMAND"] = (cmd or "ssh") + " -o BatchMode=yes"
@@ -142,10 +145,12 @@ def folder_kind(root, d):
     return "local" if not (root / ".git").exists() and has_md(d) else None
 
 
-def discover_repos():
+def discover_repos(root=None):
     """Git repos (the start folder and its subfolders with .git) and local folders (subfolders without Git
     that hold markdown files, and the start folder itself if it is not a repo and has markdown files)."""
-    root = STATE["root"]
+    root = root or STATE["root"]
+    if root is None:  # desktop window on the start screen
+        return {}
     repos = {root.name: root} if folder_kind(root, root) else {}
     for d in sorted(root.iterdir(), key=lambda x: x.name.lower()):
         if d.name not in repos and folder_kind(root, d):
@@ -156,6 +161,8 @@ def discover_repos():
 def get_repo(name):
     """The folder for a name from /api/repos, checked without scanning every folder again."""
     root = STATE["root"]
+    if root is None:
+        raise ApiError(409, "Open a folder first")
     if not isinstance(name, str) or name in ("", ".", "..") or Path(name).name != name or "\\" in name:
         raise ApiError(404, "Unknown repo")
     if name == root.name and folder_kind(root, root):
@@ -267,20 +274,28 @@ def api_checkout(d):
 
 
 def api_clone(d):
-    raw = (d.get("url") or "").strip()
+    raw = (d.get("url") or "").strip() if isinstance(d.get("url"), str) else ""
     m = CLONE_RE.match(raw)
     if not m or any(x.startswith((".", "-")) for x in m.groups()):
         raise ApiError(400, "Use owner/name, https://github.com/owner/name or git@github.com:owner/name")
     owner, name = m.groups()
     url = (f"git@github.com:{owner}/{name}.git" if raw.startswith("git@")
            else f"https://github.com/{owner}/{name}.git")
-    dest = STATE["root"] / name
+    if d.get("pick") is True:  # start screen: the user picks where the clone goes
+        parent = pick_folder(f"Choose the folder to clone {owner}/{name} into")
+        if parent is None:
+            return {"cancelled": True}
+    else:
+        parent = STATE["root"]
+        if parent is None:
+            raise ApiError(409, "Open a folder first")
+    dest = parent / name
     if dest.exists():
-        raise ApiError(400, f"A folder named '{name}' already exists in {STATE['root']}")
+        raise ApiError(400, f"A folder named '{name}' already exists in {parent}")
     with SAVE_LOCK:
         try:
             p = subprocess.run(["git", "clone", "--", url, str(dest)], capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=300, env=GIT_ENV)
+                               encoding="utf-8", errors="replace", timeout=300, env=GIT_ENV, **NO_WINDOW)
         except subprocess.TimeoutExpired:
             shutil.rmtree(dest, ignore_errors=True)
             raise ApiError(504, "Clone timed out")
@@ -289,7 +304,70 @@ def api_clone(d):
         if p.returncode != 0:
             shutil.rmtree(dest, ignore_errors=True)
             raise ApiError(400, (p.stderr or p.stdout).strip() or "git clone failed")
+    if parent != STATE["root"]:
+        return {"name": name, **open_root(parent)}
     return {"name": name}
+
+
+# ------------------------------------------------------------------ open folder (desktop window)
+
+def recent_folders(cfg):
+    """The recent folders that still exist, newest first."""
+    return [f for f in cfg["recent"] if Path(f).is_dir()]
+
+
+def pick_folder(title):
+    """A folder from the desktop window's folder dialog (starts at the folder opened last), or None on cancel."""
+    if STATE["pick_folder"] is None:
+        raise ApiError(400, "Only the desktop window can open folders")
+    recent = recent_folders(load_config())
+    picked = STATE["pick_folder"](title, recent[0] if recent else str(Path.home()))
+    return Path(picked).expanduser().resolve() if picked else None
+
+
+def open_root(folder):
+    """Make folder the open folder, if it holds repos or markdown files, and put it first in the recent list."""
+    if not folder.is_dir():
+        raise ApiError(404, f"Not a folder: {folder}")
+    if not discover_repos(folder):
+        raise ApiError(400, f"No Git repos or markdown files found in {folder}")
+    STATE["root"] = folder
+    setup_ssh_batch_mode(folder)
+    with CONFIG_LOCK:
+        cfg = load_config()
+        recent = [str(folder)] + [f for f in cfg["recent"] if os.path.normcase(f) != os.path.normcase(str(folder))]
+        if recent[:MAX_RECENT] != cfg["recent"]:
+            cfg["recent"] = recent[:MAX_RECENT]
+            try:
+                save_config(cfg)
+            except OSError:
+                pass  # only a convenience for next time
+    if STATE.get("on_open"):
+        STATE["on_open"](folder)
+    return {"root": str(folder)}
+
+
+def api_workspace(_q):
+    root = STATE["root"]
+    return {"root": str(root) if root else None, "name": root.name if root else None,
+            "recent": recent_folders(load_config()) if STATE["pick_folder"] else [],
+            "canOpen": STATE["pick_folder"] is not None}
+
+
+def api_open(d):
+    """Open a folder: one of the recent folders (named by the page), else one the user picks in a folder dialog."""
+    if STATE["pick_folder"] is None:
+        raise ApiError(400, "Only the desktop window can open folders")
+    if "recent" in d:
+        recent = recent_folders(load_config())
+        if d["recent"] not in recent:  # only folders Python itself remembered
+            raise ApiError(404, "Not in the recent folders")
+        folder = Path(d["recent"])
+    else:
+        folder = pick_folder("Choose the folder with your repos or markdown files")
+        if folder is None:
+            return {"cancelled": True}
+    return open_root(folder)
 
 
 def file_bytes(old, content):
@@ -426,7 +504,7 @@ def call_cli(prompt, rules_file=None):
     try:
         extra = ["--append-system-prompt-file", str(rules_file)] if rules_file else []
         p = subprocess.run([exe, *CLI_ARGS, *extra], input=prompt, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", cwd=tmp, timeout=240)
+                           encoding="utf-8", errors="replace", cwd=tmp, timeout=240, **NO_WINDOW)
     except subprocess.TimeoutExpired:
         return None, "claude CLI timed out"
     except OSError as e:
@@ -504,7 +582,7 @@ def _dpapi(data, protect):
 
 def _tool(args, stdin=None):
     try:
-        p = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=30)
+        p = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=30, **NO_WINDOW)
     except FileNotFoundError:
         if sys.platform == "darwin":
             raise KeyStoreError("The macOS security tool is missing.")
@@ -551,7 +629,7 @@ def key_delete(cfg, provider):
 
 def load_config():
     """Settings file (backend, models; on Windows also the DPAPI-encrypted keys) plus the decrypted keys, in memory only."""
-    cfg = {"backend": "auto", "folder": "", "_protected": {}, "_store_error": None, **{p: {"key": "", "model": ""} for p in PROVIDERS}}
+    cfg = {"backend": "auto", "recent": [], "_protected": {}, "_store_error": None, **{p: {"key": "", "model": ""} for p in PROVIDERS}}
     try:
         raw = json.loads(config_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -559,8 +637,8 @@ def load_config():
     if isinstance(raw, dict):
         if raw.get("backend") in BACKENDS:
             cfg["backend"] = raw["backend"]
-        if isinstance(raw.get("folder"), str):
-            cfg["folder"] = raw["folder"]
+        rec = raw.get("recent") if isinstance(raw.get("recent"), list) else [raw.get("folder")]  # 0.7: one "folder"
+        cfg["recent"] = [f for f in rec if isinstance(f, str) and f][:MAX_RECENT]
         prot = raw.get("protected") if isinstance(raw.get("protected"), dict) else {}
         cfg["_protected"] = {p: v for p, v in prot.items() if p in PROVIDERS and isinstance(v, str)}
         for p in PROVIDERS:
@@ -577,8 +655,8 @@ def load_config():
 
 def save_config(cfg):
     data = {"backend": cfg["backend"], **{p: {"model": cfg[p]["model"]} for p in PROVIDERS}}
-    if cfg.get("folder"):
-        data["folder"] = cfg["folder"]  # desktop window: the folder picked last time
+    if cfg.get("recent"):
+        data["recent"] = cfg["recent"]  # desktop window: the folders opened last, newest first
     if cfg["_protected"]:
         data["protected"] = cfg["_protected"]  # Windows only: DPAPI ciphertext, readable only by this Windows user
     f = config_path()
@@ -782,8 +860,8 @@ def api_ask(d):
 
 
 GET_ROUTES = {"/api/repos": api_repos, "/api/files": api_files, "/api/file": api_file, "/api/branches": api_branches,
-              "/api/settings": api_settings}
-POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_checkout, "/api/clone": api_clone,
+              "/api/settings": api_settings, "/api/workspace": api_workspace}
+POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_checkout, "/api/clone": api_clone, "/api/open": api_open,
                "/api/settings": api_settings_save, "/api/settings/test": api_settings_test}
 
 
@@ -913,34 +991,26 @@ class DesktopApi:
         return {"ok": True, "data": out} if status == 200 else {"ok": False, "status": status, "error": out["error"]}
 
 
-WAIT_HTML = ("<!DOCTYPE html><html><body style=\"font:15px system-ui,sans-serif;color:#555;display:grid;"
-             "place-items:center;height:90vh;margin:0\">Choose the folder with your repos or markdown files.</body></html>")
-
-
-def choose_root(window, webview, first):
-    """The folder to open: the one given at start, else one from a folder dialog. None when the user cancels."""
-    cand = first
-    while True:
-        if cand is not None:
-            cand = Path(cand).expanduser().resolve()
-            if cand.is_dir():
-                STATE["root"] = cand
-                if discover_repos():
-                    return cand
-            if not window.create_confirmation_dialog(
-                    "Modern MD Editor", f"No Git repos or markdown files found in {cand}.\n\nChoose another folder?"):
-                return None
-        cfg = load_config()
-        dialog = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or webview.FOLDER_DIALOG
-        last = cfg["folder"] if cfg["folder"] and Path(cfg["folder"]).is_dir() else str(Path.home())
-        picked = window.create_file_dialog(dialog, directory=last)
-        if not picked:
+def open_at_start(first):
+    """Open the folder given at start, else the folder opened last. Returns why that failed (for the start screen),
+    or None. With no folder given and none opened before, nothing opens and the start screen shows."""
+    if first is not None:
+        folder = Path(first).expanduser().resolve()
+    else:
+        recent = recent_folders(load_config())
+        if not recent:
             return None
-        cand = picked[0] if isinstance(picked, (list, tuple)) else picked
+        folder = Path(recent[0])
+    try:
+        open_root(folder)
+    except ApiError as e:
+        return e.message
+    return None
 
 
 def run_desktop(first, self_test=None):
-    """Open the app in its own window. Returns False if no window can be shown (then the caller uses the browser)."""
+    """Open the app in its own window. Returns False if no window can be shown (then the caller uses the browser).
+    A folder given at start, else the folder opened last, opens directly; otherwise the page shows its start screen."""
     try:
         import webview
     except ImportError:
@@ -948,26 +1018,28 @@ def run_desktop(first, self_test=None):
         return False
     page = (STATIC / "index.html").resolve().as_uri()
     api = DesktopApi(page)
-    window = webview.create_window(f"Modern MD Editor {__version__}", html=WAIT_HTML, js_api=api,
-                                   width=1280, height=860, min_size=(760, 560), maximized=True, text_select=True)
+    title = f"Modern MD Editor {__version__}"
+    url = page
+    msg = open_at_start(first)
+    if STATE["root"] is not None:
+        title += f": {STATE['root']}"
+    elif msg:
+        url = page + "?" + urlencode({"msg": msg})  # the start screen says why
+    window = webview.create_window(title, url, js_api=api, width=1280, height=860, min_size=(760, 560),
+                                   maximized=True, text_select=True)
     api._window = window
+    dialog = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or webview.FOLDER_DIALOG
+
+    def pick(_title, start_dir):
+        picked = window.create_file_dialog(dialog, directory=start_dir)
+        if not picked:
+            return None
+        return picked[0] if isinstance(picked, (list, tuple)) else picked
+
+    STATE["pick_folder"] = pick
+    STATE["on_open"] = lambda folder: window.set_title(f"Modern MD Editor {__version__}: {folder}")
 
     def start():
-        root = choose_root(window, webview, first)
-        if root is None:
-            window.destroy()
-            return
-        setup_ssh_batch_mode(root)
-        with CONFIG_LOCK:
-            cfg = load_config()
-            if cfg["folder"] != str(root):
-                cfg["folder"] = str(root)
-                try:
-                    save_config(cfg)
-                except OSError:
-                    pass  # only a convenience for next time
-        window.set_title(f"Modern MD Editor {__version__}: {root}")
-        window.load_url(page)
         if self_test:
             desktop_self_test(window, self_test)
 
@@ -975,6 +1047,7 @@ def run_desktop(first, self_test=None):
     try:
         webview.start(start, private_mode=False, storage_path=str(storage))
     except Exception as e:  # no web view on this system
+        STATE["pick_folder"] = STATE["on_open"] = None
         notify(f"No window: {e}. Using the browser instead.")
         return False
     return True
@@ -1011,7 +1084,7 @@ def desktop_self_test(window, out_file):
 
 def main():
     ap = argparse.ArgumentParser(description="Edit markdown files in local Git repos and plain folders.")
-    ap.add_argument("root", nargs="?", help="folder with your repos or markdown files (the window asks if left out)")
+    ap.add_argument("root", nargs="?", help="folder with your repos or markdown files (the window shows its start screen if left out)")
     ap.add_argument("--browser", action="store_true", help="run as a local server and open the browser instead of a window")
     ap.add_argument("--no-browser", action="store_true", help="run as a local server and do not open anything")
     ap.add_argument("--port", type=int, default=8765, help="port in browser mode")
