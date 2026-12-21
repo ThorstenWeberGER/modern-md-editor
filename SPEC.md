@@ -1,12 +1,22 @@
-# Modern MD Editor: Spec (0.6.0)
+# Modern MD Editor: Spec (0.7.0)
 
 ## Goal
 Open markdown files from local Git repos or plain folders, edit them in a Docs-style formatted editor, and save them: in a Git repo as a commit pushed to GitHub, in a plain folder straight to disk. Discuss any passage with Claude in a side panel, and let Claude change it when you say so.
 
 ## Three ways to run it
-- **Local app:** `python md_editor.py <folder>` starts a local server and opens the browser. Python standard library only.
-- **Executables:** the same app packed with Python into one file per system (Windows, macOS, Linux), so no Python install is needed. Git must still be installed. Built by GitHub Actions on each system and attached to a GitHub release for each version tag.
+- **Local app:** `python md_editor.py [folder]` opens the app in its own window (see Desktop window). Without a folder it asks for one. The window needs `pywebview` (`pip install pywebview`); everything else is Python standard library only. Without pywebview, or with `--browser`, it starts the local server and opens the browser instead (see Browser mode).
+- **Executables:** the same app packed with Python into one file per system (Windows, macOS, Linux), so no Python install is needed. Git must still be installed. The Windows file includes pywebview: it opens its own window and no console. The macOS and Linux files run in browser mode (see Known limits). Built by GitHub Actions on each system and attached to a GitHub release for each version tag.
 - **VS Code plugin:** opens `.md` files in the same editor, Claude panel and skins inside VS Code ("Open in Modern MD Editor", or Open With). VS Code owns the file: every change goes into VS Code's document, VS Code saves, and branches, commits and push use VS Code's own git tools. The git sidebar is not shown. Installed from a `.vsix` file.
+
+## Desktop window
+- One window titled "Modern MD Editor", using the system's web view (Windows: Edge WebView2, part of Windows 10 and 11; macOS: WebKit; Linux: GTK or Qt if installed). No web server, no port, no token.
+- The page is loaded from the app's own `static/index.html` as a file. `static/desktop-shim.js` sets `window.MDE_HOST`, which sends every API call straight to Python (`pywebview.api.request(url, body)`). The calls, checks and answers are the same as in browser mode.
+- **Folder:** the folder given at start, or one picked in a folder dialog (it starts at the folder picked last time, saved as `folder` in the settings file). If the folder has no repos and no markdown files, the app says so and asks for another one. Cancel quits.
+- Skin and instructions are kept in the window's own storage under the config folder (`webview/`).
+- If the window cannot start (no pywebview, or no web view on the system), the app falls back to browser mode and says why.
+
+## Browser mode
+- `--browser` starts the local server on 127.0.0.1, prints the URL with the token and opens it in the default browser. `--no-browser` does the same without opening it (tests and the smoke test use it).
 
 ## Versions
 - One version number (Semantic Versioning) for the app, the executables and the plugin: `__version__` in `md_editor.py`, `version` in `vscode/package.json`, and the top entry of `CHANGELOG.md`. A test checks they match, and that a release tag (`v0.5.0`) matches too.
@@ -36,11 +46,11 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - A skin changes colours and fonts only. Layout, behaviour and the document's markdown never change.
 - Skins: **Quiet** (default, as above), **Git block** (cobalt git section), and five bolder ones: **Contact sheet** (off-white, black, red; Instrument Serif and Sans), **Departure board** (signal yellow and black; Archivo), **Risograph** (paper, blue ink, pink; Big Shoulders Display and Work Sans), **Darkroom** (amber safelight, dark brown; Barlow Condensed and Barlow), **Distillation** (parchment, ink, rust; Familjen Grotesk and Newsreader).
 - **Use my Claude instructions** (on by default): Ask Claude also sends the user's own `CLAUDE.md` from `~/.claude` (or `CLAUDE_CONFIG_DIR`), so Claude follows their writing rules. Only that file is used: hooks, MCP servers, permissions and other settings stay off. The thread rules about the change block are stated to come first. If the file does not exist, nothing is sent.
-- Skin and instructions are kept in this browser (localStorage; in VS Code in the plugin's state) and apply at once. Nothing is written to the repo.
+- Skin and instructions are kept in this browser (localStorage; in the desktop window in its storage folder; in VS Code in the plugin's state) and apply at once. Nothing is written to the repo.
 
 ## AI backend (Settings)
 - **Backend:** Automatic (Claude CLI, then the Anthropic key, then the OpenRouter key; the first that is set up answers), Claude CLI, Anthropic API, or OpenRouter. Settings shows only the chosen one, or all three for Automatic.
-- **Claude CLI:** shows whether the `claude` command is found.
+- **Claude CLI:** shows whether the `claude` command is found. It is looked up on PATH, then in the folders its installers use (`~/.local/bin`, `~/.claude/local`, npm's global folder, `/opt/homebrew/bin`, `/usr/local/bin`), so a CLI installed while VS Code or the app was already running is found without a restart. If it is not found, the error says where it looked.
 - **Anthropic API and OpenRouter:** an API key field and a model field. A key from Settings wins over the environment variable (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`). Default models: `claude-sonnet-5-5` (Anthropic, or `MDE_MODEL`) and `anthropic/claude-sonnet-5.5` (OpenRouter). An empty model field means the default.
 - **Test connection** sends one tiny request ("Reply with the single word OK.") to that backend and shows the answer and the time, or the error.
 - **Keys are write-only.** The page never gets a key back, only whether one is saved or comes from the environment. Remove key deletes it.
@@ -81,15 +91,17 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - The CLI runs with `--setting-sources project,local`, so the user's personal hooks, MCP servers and permissions never load. With **Use my Claude instructions** on, the personal `CLAUDE.md` is added with `--append-system-prompt-file` (Anthropic and OpenRouter: as the system prompt, first 20,000 characters). Claude's change block may be followed by a closing line; the reply shows it. Two or more change blocks count as no change. A temp folder that cannot be deleted (Windows file lock) never discards a finished answer.
 
 ## Rules
-- **Local only.** Binds to 127.0.0.1. Every API call needs the token printed at start. The page's Content-Security-Policy allows scripts, styles, fonts and requests from the app itself only. Host header must be localhost or 127.0.0.1.
+- **Local only.** Desktop window: no network listener at all. Python answers only while the window shows the app's own page, so a page a link led to gets nothing. Browser mode: binds to 127.0.0.1, every API call needs the token printed at start, and the Host header must be localhost or 127.0.0.1. In both, the page's Content-Security-Policy allows scripts, styles, fonts and requests from the app itself only.
 - **Path safety.** A request names a repo or local folder from the discovered list (a plain folder name inside the start folder) and a path from its file list (`git ls-files '*.md'`, or the local folder listing above). Anything else is refused.
-- **No silent damage.** A file is only written on Save. In a repo, Save commits only that file. In a local folder, Save is refused if the file changed on disk since it was opened. The app writes nothing else except its own settings file.
+- **No silent damage.** A file is only written on Save. In a repo, Save commits only that file. In a local folder, Save is refused if the file changed on disk since it was opened. The app writes nothing else except its own settings file and the desktop window's storage folder next to it.
 - **Keys stay encrypted and local.** API keys are stored only in the system's encrypted key store (see AI backend), never in plain text, are never sent to the page, and go only to the provider they belong to.
 - **Failed push.** The commit stays local, the UI says the push failed and shows git's message.
 - **Git never waits for typed input.** HTTPS prompts are off (a credential manager window still works). SSH runs in batch mode (`-o BatchMode=yes`, added to the user's own `core.sshCommand` if set), so a key with a passphrase that is not in ssh-agent fails at once with git's message instead of hanging.
 - **Start-up output is printed at once**, so the URL with the token shows in Git Bash even if the browser does not open.
 
 ## API
+Browser mode serves these over HTTP. The desktop window and the VS Code plugin answer the same calls without HTTP.
+
 | Call | Purpose |
 | --- | --- |
 | GET `/api/repos` | Repos with current branch, and local folders (`local: true`) |
@@ -109,6 +121,7 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 
 ## VS Code plugin
 - Custom editor for `*.md` with priority "option": VS Code's own text editor stays the default. Commands: **Open in Modern MD Editor** (editor title bar and Explorer menu) and **Reopen as Text**.
+- The plugin never runs git and never asks for a GitHub login. A "Connect to GitHub" window in VS Code comes from VS Code's own git (for example `git.autofetch`) and Git Credential Manager.
 - The webview loads only files from the plugin, under a Content-Security-Policy with a nonce. It has no network access; Ask Claude runs in the plugin, with the same prompt (`shared/prompt.js`) and backends as the local app.
 - Edits from the webview replace the document text in VS Code (keeping its line endings). Changes made elsewhere (text editor, git, undo there) reload the webview and close open threads, with a notice.
 - Ctrl+S in the webview hands the latest text over first, then saves through VS Code.
@@ -119,7 +132,9 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 ## Known limits
 - The formatted editor rewrites markdown in its own style (table spacing, task list spacing) once a file is edited. A notice shows about how many lines. Use Markdown mode to avoid it.
 - The VS Code plugin and the macOS and Windows executables were tested by automated runs only (GitHub Actions and a stand-in for VS Code), not by a person on those systems.
+- The macOS and Linux executables still open the browser (browser mode): their own window is not built or tested yet. `python md_editor.py` with pywebview installed gives the window on macOS, and on Linux with GTK or Qt.
 - Executables are not code-signed. Windows SmartScreen warns on first start; macOS needs the quarantine flag removed (see README).
+- A "Connect to GitHub" window (Git Credential Manager) appears when git needs a login: in the app on Fetch, Save and push, or Add repo, never at start. It belongs to git, not to the app. When two git commands ask at once, one sign-in can leave a second window open; closing it is safe once the first sign-in succeeded.
 - The app never pulls. If the remote branch is ahead, the push fails and the message shows it. Pull in git, then reload.
 
 ## Done when
@@ -131,7 +146,7 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 6. Pick a skin in Settings; it applies at once and is still set after a reload.
 7. In Settings, test the Claude CLI, save an OpenRouter key and test it; the key is never shown again.
 8. Open a `.md` file with the VS Code plugin, edit it, save with Ctrl+S, and see VS Code's git view show the change.
-9. The executable for each system starts and serves the app.
+9. The executable for each system starts and serves the app. On Windows it opens its own window with no console and no server, and the page reaches Python.
 10. Open a file in a folder without Git, save it, and see the file change on disk. A save after another program changed the file is refused.
 11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, or a checkout with uncommitted changes is refused.
 12. In VS Code, pick "Modern MD: Quiet" (or another skin's theme) in the colour theme picker and see the window take the skin's colours.

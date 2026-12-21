@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Modern MD Editor</title>
-<link rel="stylesheet" href="/static/app.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div class="app">
@@ -113,7 +114,8 @@
 <div id="slash" class="slash" hidden role="listbox" aria-label="Insert block"></div>
 
 
-<script src="/static/editor.js"></script>
-<script src="/static/app.js"></script>
+<script src="editor.js"></script>
+<script src="desktop-shim.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

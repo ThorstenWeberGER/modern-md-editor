@@ -176,13 +176,17 @@ class EditorProvider {
     let html = fs.readFileSync(path.join(this.media.fsPath, 'index.html'), 'utf8');
     const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; ` +
       `font-src ${webview.cspSource}; img-src ${webview.cspSource} data:; connect-src 'none'; base-uri 'none'; form-action 'none'`;
+    html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\r?\n?/, ''); // the page's own CSP is for the app and the window
     html = html.replace('<head>', `<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n` +
       `<meta name="mde-init" content="${escapeAttr(JSON.stringify(init))}">`);
-    html = html.replace('href="/static/app.css"', `href="${src('app.css')}"`);
-    html = html.replace('<script src="/static/editor.js"></script>',
+    html = html.replace('href="app.css"', `href="${src('app.css')}"`);
+    html = html.replace(/<script src="desktop-shim.js"><\/script>\r?\n?/, '');
+    html = html.replace('<script src="editor.js"></script>',
       `<script nonce="${nonce}" src="${src('editor.js')}"></script>\n<script nonce="${nonce}" src="${src('webview-shim.js')}"></script>`);
-    html = html.replace('<script src="/static/app.js"></script>', `<script nonce="${nonce}" src="${src('app.js')}"></script>`);
-    if (/src="\/static\//.test(html)) throw new Error('index.html changed: update the webview html()');
+    html = html.replace('<script src="app.js"></script>', `<script nonce="${nonce}" src="${src('app.js')}"></script>`);
+    if (/<script src=|href="app\.css"|Content-Security-Policy" content="default-src 'none'; script-src 'self'/.test(html)) {
+      throw new Error('index.html changed: update the webview html()');
+    }
     return html;
   }
 }

@@ -67,8 +67,11 @@ jobs:
         if: runner.os != 'Linux'
         run: python tests/test_keystore.py
       - name: Build
+        shell: bash
         run: |
           pip install pyinstaller==6.22.3
+          # Windows: the file opens its own window (pywebview, Edge WebView2). macOS and Linux: browser mode.
+          if [ "$RUNNER_OS" = "Windows" ]; then pip install pywebview==6.2.1; fi
           python packaging/build_exe.py
       - name: Smoke test
         run: python packaging/smoke_test.py ${{ matrix.file }}

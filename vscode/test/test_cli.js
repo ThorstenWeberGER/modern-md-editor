@@ -22,6 +22,22 @@ const B = require('../backends.js');
   const ok = r.text && r.text.includes('PROMPT Hello "quoted" prompt\nsecond line')
     && r.text.includes(JSON.stringify(['-p', '--setting-sources', 'project,local', '--append-system-prompt-file', rules]));
   console.log(ok ? 'PASS claude CLI started with the right arguments and prompt on ' + process.platform : 'FAIL ' + JSON.stringify(r));
+  // Installed after VS Code started: not on VS Code's PATH, but in ~/.local/bin. Still found.
+  const home = path.join(dir, 'home');
+  const bin = path.join(home, '.local', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  for (const f of fs.readdirSync(dir)) if (/^claude/.test(f) || f === 'fake-claude.js') fs.copyFileSync(path.join(dir, f), path.join(bin, f));
+  if (process.platform !== 'win32') fs.chmodSync(path.join(bin, 'claude'), 0o755);
+  const saved = { PATH: process.env.PATH, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.PATH = process.env.PATH.split(path.delimiter).filter((d) => d !== dir && !fs.existsSync(path.join(d, 'claude')) && !fs.existsSync(path.join(d, 'claude.cmd')) && !fs.existsSync(path.join(d, 'claude.exe'))).join(path.delimiter);
+  process.env.HOME = home; process.env.USERPROFILE = home;
+  const found = B.findCli();
+  const ok2 = found && path.dirname(found) === bin;
+  const missing = (fs.rmSync(bin, { recursive: true, force: true }), await B.callCli('x', null));
+  const ok3 = /not found on PATH or in .*\.local/.test(missing.error || '');
+  Object.assign(process.env, saved);
+  console.log(ok2 ? 'PASS claude CLI found in ~/.local/bin without PATH' : 'FAIL not found in ~/.local/bin: ' + found);
+  console.log(ok3 ? 'PASS missing CLI says where it looked' : 'FAIL ' + JSON.stringify(missing));
   fs.rmSync(dir, { recursive: true, force: true });
-  process.exit(ok ? 0 : 1);
+  process.exit(ok && ok2 && ok3 ? 0 : 1);
 })();

@@ -7,15 +7,15 @@ A markdown editor for Git repos and plain folders with a Claude panel. Three way
 - **Ask before building** when the request is ambiguous. Offer at most 3 options and recommend one.
 - **Right-size.** No enterprise over-engineering.
 - **Security rules in `SPEC.md` ("Rules") are fixed.** Do not loosen them (token, localhost only, path checks, no overwrite of other branches, keys never sent to the page) without the owner's say.
-- The server stays Python standard library only. The plugin has no runtime dependencies besides VS Code.
-- **One app, three hosts.** `static/` is shared. The preview (`preview/preview-shim.js`) and the plugin (`vscode/webview-shim.js`) replace the server through `window.MDE_HOST`. The prompt lives in `md_editor.py` and `shared/prompt.js`; keep them identical (a test checks it).
+- The server stays Python standard library only. The desktop window is the one exception: it needs `pywebview` (optional; without it the app falls back to the browser). The plugin has no runtime dependencies besides VS Code.
+- **One app, four hosts.** `static/` is shared. The desktop window (`static/desktop-shim.js`), the preview (`preview/preview-shim.js`) and the plugin (`vscode/webview-shim.js`) replace the server through `window.MDE_HOST`. Paths in `static/index.html` and `static/app.css` are relative, so the page also works when loaded as a file. The prompt lives in `md_editor.py` and `shared/prompt.js`; keep them identical (a test checks it).
 
 - **Versions:** raise `__version__` in `md_editor.py` and `version` in `vscode/package.json` together and add a `CHANGELOG.md` entry (`tests/test_version.py` checks it).
 
 ## Commands
-- Run: `python md_editor.py <folder-with-repos>`
+- Run: `python md_editor.py [folder-with-repos]` (own window; `--browser` for the server and browser)
 - Rebuild the editor bundle after editing `src/editor.js`: `npm install && npm run build` (writes `static/editor.js`, committed)
 - Tests: see `tests/README.md`. All suites must pass before you finish.
 - Plugin: `cd vscode && npm run package` (writes `modern-md-editor.vsix`)
-- Executable for this system: `pip install pyinstaller && python packaging/build_exe.py`
+- Executable for this system: `pip install pyinstaller pywebview && python packaging/build_exe.py`, then `python packaging/smoke_test.py dist/modern-md-editor.exe` (on Windows it also checks the window)
 - Hosted preview build: `python preview/build_preview.py`

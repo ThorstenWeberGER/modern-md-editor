@@ -26,17 +26,19 @@ Many teams keep handbooks, notes and guides as markdown files, on GitHub or just
    [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-windows.exe) ·
    [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-macos) ·
    [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-linux)
-2. **Start it and point it at the folder with your projects or notes.** See "Starting the file" below for the exact line to type.
-3. **Your browser opens the editor.** Pick a project on the left, then a file, and start editing. To stop the editor, close the window it runs in.
+2. **Start it and point it at the folder with your projects or notes.** On Windows, double-click the file and pick the folder. On Mac and Linux, see "Starting the file" below.
+3. **The editor opens.** On Windows it opens in a window of its own. On Mac and Linux it opens in your browser. Pick a project on the left, then a file, and start editing. To stop the editor, close its window (Mac and Linux: the terminal it runs in).
 
 Windows may warn you the first time, because the file has no publisher signature yet. Click "More info", then "Run anyway".
 
 ### Starting the file
 
-Open a terminal (Windows: PowerShell, Mac: Terminal) in your Downloads folder and type the line for your system. Replace the folder at the end with the folder that holds your projects or notes.
+On Windows a double-click is enough. You can also give the folder when you start it, for example from a shortcut or PowerShell.
+
+On Mac and Linux, open a terminal in your Downloads folder and type the line for your system. Replace the folder at the end with the folder that holds your projects or notes.
 
 ```bash
-# Windows
+# Windows (optional: skips the folder question)
 .\modern-md-editor-windows.exe C:\Users\you\Documents\GitHub
 
 # Mac (the first line allows the unsigned file once)
@@ -96,6 +98,7 @@ Click the gear icon at the top.
 
 - **The first edit may tidy up the whole file.** The editor writes tables and lists in one consistent style. A notice tells you before it happens. The Markdown button lets you edit the plain text instead.
 - **It does not download other people's changes.** If a teammate saved a newer version first, saving fails with a message. Update your project in GitHub Desktop, then reload.
+- **A "Connect to GitHub" window may appear.** It comes from Git's login helper (Git Credential Manager), not from the editor, whenever Git needs your GitHub login. In the editor that happens only when you fetch, save or add a project, never at start. In VS Code it comes from VS Code's own automatic fetch; to stop it at start, turn off the VS Code setting **Git: Autofetch**. If a second window stays open after "Authentication Succeeded", close it: you are signed in.
 - **Conversations with Claude are not kept.** They disappear when you open another file.
 - **The Windows and Mac versions are tested automatically**, but not yet by hand on each system.
 
@@ -104,14 +107,16 @@ Click the gear icon at the top.
 <details>
 <summary>Run from source, VS Code plugin, build and release</summary>
 
-**From source** (Python 3.8 or newer, no packages needed):
+**From source** (Python 3.8 or newer; `pywebview` for the window of its own):
 
 ```bash
 git clone https://github.com/ThorstenWeberGER/modern-md-editor.git
-python modern-md-editor/md_editor.py ~/path/to/your-repos
+pip install pywebview                                         # optional: without it, the browser opens
+python modern-md-editor/md_editor.py ~/path/to/your-repos     # folder optional: the window asks
+python modern-md-editor/md_editor.py ~/path/to/your-repos --browser   # the browser instead of a window
 ```
 
-The server listens on 127.0.0.1 only. Every request needs the one-time token from the start-up address. It opens only `.md` files that git tracks, or in folders without Git, the `.md` files in that folder (hidden folders, `node_modules` and links are skipped). The Claude CLI runs in an empty temp folder without your hooks, MCP servers or permissions. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from the environment also work.
+The window runs no server: the page calls Python directly, and only the editor's own page can. With `--browser` a server listens on 127.0.0.1 only, and every request needs the one-time token from the start-up address. It opens only `.md` files that git tracks, or in folders without Git, the `.md` files in that folder (hidden folders, `node_modules` and links are skipped). The Claude CLI runs in an empty temp folder without your hooks, MCP servers or permissions. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from the environment also work.
 
 **VS Code plugin:** download `modern-md-editor.vsix`, then run **Extensions: Install from VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar. VS Code saves the file, and its Source Control view commits and pushes. **Reopen as Text** goes back. Keys go to VS Code's secret storage. The colour themes (**Preferences: Color Theme**, "Modern MD: ...") are generated from the skins in `static/app.css` when the plugin is built (`vscode/themes.js`).
 
@@ -119,7 +124,7 @@ The server listens on 127.0.0.1 only. Every request needs the one-time token fro
 
 | What | Command |
 |---|---|
-| Executable for your system | `pip install pyinstaller && python packaging/build_exe.py` |
+| Executable for your system | `pip install pyinstaller pywebview && python packaging/build_exe.py` (on Windows with pywebview: own window, no console) |
 | VS Code plugin | `cd vscode && npm run package` |
 | Editor bundle, after changing `src/editor.js` | `npm install && npm run build` |
 | Banner, after changing `docs/hero-banner.html` | `python docs/render_banner.py` |

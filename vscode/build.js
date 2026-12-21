@@ -7,7 +7,7 @@ const MEDIA = path.join(__dirname, 'media');
 fs.rmSync(MEDIA, { recursive: true, force: true });
 fs.mkdirSync(path.join(MEDIA, 'fonts'), { recursive: true });
 for (const f of ['editor.js', 'app.js', 'index.html']) fs.copyFileSync(path.join(ROOT, 'static', f), path.join(MEDIA, f));
-fs.writeFileSync(path.join(MEDIA, 'app.css'), fs.readFileSync(path.join(ROOT, 'static', 'app.css'), 'utf8').replace(/\/static\/fonts\//g, 'fonts/'));
+fs.copyFileSync(path.join(ROOT, 'static', 'app.css'), path.join(MEDIA, 'app.css'));
 for (const f of fs.readdirSync(path.join(ROOT, 'static', 'fonts'))) fs.copyFileSync(path.join(ROOT, 'static', 'fonts', f), path.join(MEDIA, 'fonts', f));
 fs.copyFileSync(path.join(ROOT, 'shared', 'prompt.js'), path.join(MEDIA, 'prompt.js'));
 fs.copyFileSync(path.join(__dirname, 'webview-shim.js'), path.join(MEDIA, 'webview-shim.js'));

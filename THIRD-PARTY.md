@@ -18,6 +18,18 @@ Built from `src/editor.js` with esbuild (`npm run build`). It contains:
 
 Each package's licence text is in its folder under `node_modules/` after `npm install`.
 
+## Windows executable
+
+The Windows file (`packaging/build_exe.py` with pywebview installed) also bundles Python and these packages:
+
+| Package | Version | Licence |
+|---|---|---|
+| pywebview (with its WebView2 loader DLLs) | 6.2.1 | BSD-3-Clause |
+| pythonnet, clr_loader | 3.x, 0.3.x | MIT |
+| proxy_tools, bottle (installed with pywebview, not used: the app starts no server in the window) | various | MIT |
+
+Microsoft Edge WebView2 itself is part of Windows and is not bundled.
+
 ## Fonts (`static/fonts/`)
 
 All fonts are under the SIL Open Font License 1.1. The licence text with each copyright line is next to the font files (`OFL-<name>.txt`).

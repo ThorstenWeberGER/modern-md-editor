@@ -2,7 +2,7 @@
   "name": "modern-md-editor",
   "displayName": "Modern MD Editor",
   "description": "Edit markdown like a document, and discuss passages with Claude in a side panel. Claude changes the text only when you ask. With colour themes made from its skins.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "thorstenweberger",
   "license": "MIT",
   "repository": {

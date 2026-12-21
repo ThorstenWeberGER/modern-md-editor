@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Modern MD Editor. Local server for editing tracked .md files in Git repos.
+"""Modern MD Editor. Edits markdown files in Git repos and plain folders.
 
-Usage: python md_editor.py PARENT_FOLDER [--port 8765] [--no-browser]
-See SPEC.md for scope and rules. Python 3.8+, standard library only.
+Usage: python md_editor.py [FOLDER]                 own window (needs pywebview; asks for a folder if none is given)
+       python md_editor.py FOLDER --browser         local server, opens the browser
+       python md_editor.py FOLDER --no-browser      local server only (tests)
+See SPEC.md for scope and rules. Python 3.8+. Standard library only, except pywebview for the window.
 """
-__version__ = "0.6.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
+__version__ = "0.7.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
 
 import argparse
 import base64
@@ -25,11 +27,13 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+from urllib.request import url2pathname
 
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # _MEIPASS: inside a packaged executable
 STATIC = HERE / "static"
 STATIC_TYPES = {
     "app.js": "text/javascript; charset=utf-8",
+    "desktop-shim.js": "text/javascript; charset=utf-8",
     "app.css": "text/css; charset=utf-8",
     "editor.js": "text/javascript; charset=utf-8",
 }
@@ -390,10 +394,34 @@ def build_prompt(path, messages, selection, document):
     return "\n\n".join(parts)
 
 
-def call_cli(prompt, rules_file=None):
+def cli_dirs():
+    """Folders the claude installers use, for a CLI installed after this program started (its PATH is old)."""
+    home = Path.home()
+    dirs = [home / ".local" / "bin", home / ".claude" / "local"]
+    if os.name == "nt":
+        if os.environ.get("APPDATA"):
+            dirs.append(Path(os.environ["APPDATA"]) / "npm")
+    else:
+        dirs += [home / ".npm-global" / "bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+    return dirs
+
+
+def find_cli():
     exe = shutil.which("claude")
+    if exe:
+        return exe
+    names = ("claude.exe", "claude.cmd") if os.name == "nt" else ("claude",)
+    for d in cli_dirs():
+        for n in names:
+            if (d / n).is_file():
+                return str(d / n)
+    return None
+
+
+def call_cli(prompt, rules_file=None):
+    exe = find_cli()
     if not exe:
-        return None, "claude CLI not found"
+        return None, "claude CLI not found on PATH or in " + ", ".join(str(d) for d in cli_dirs())
     tmp = tempfile.mkdtemp(prefix="mde-ask-")  # empty folder: Claude cannot see the repo
     try:
         extra = ["--append-system-prompt-file", str(rules_file)] if rules_file else []
@@ -523,7 +551,7 @@ def key_delete(cfg, provider):
 
 def load_config():
     """Settings file (backend, models; on Windows also the DPAPI-encrypted keys) plus the decrypted keys, in memory only."""
-    cfg = {"backend": "auto", "_protected": {}, "_store_error": None, **{p: {"key": "", "model": ""} for p in PROVIDERS}}
+    cfg = {"backend": "auto", "folder": "", "_protected": {}, "_store_error": None, **{p: {"key": "", "model": ""} for p in PROVIDERS}}
     try:
         raw = json.loads(config_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -531,6 +559,8 @@ def load_config():
     if isinstance(raw, dict):
         if raw.get("backend") in BACKENDS:
             cfg["backend"] = raw["backend"]
+        if isinstance(raw.get("folder"), str):
+            cfg["folder"] = raw["folder"]
         prot = raw.get("protected") if isinstance(raw.get("protected"), dict) else {}
         cfg["_protected"] = {p: v for p, v in prot.items() if p in PROVIDERS and isinstance(v, str)}
         for p in PROVIDERS:
@@ -547,6 +577,8 @@ def load_config():
 
 def save_config(cfg):
     data = {"backend": cfg["backend"], **{p: {"model": cfg[p]["model"]} for p in PROVIDERS}}
+    if cfg.get("folder"):
+        data["folder"] = cfg["folder"]  # desktop window: the folder picked last time
     if cfg["_protected"]:
         data["protected"] = cfg["_protected"]  # Windows only: DPAPI ciphertext, readable only by this Windows user
     f = config_path()
@@ -575,7 +607,7 @@ def provider_model(cfg, name):
 
 def settings_view(cfg):
     out = {"version": __version__, "backend": cfg["backend"], "config_file": str(config_path()), "key_store": key_store_name(),
-           "key_store_error": cfg["_store_error"], "cli": {"found": bool(shutil.which("claude"))}}
+           "key_store_error": cfg["_store_error"], "cli": {"found": bool(find_cli())}}
     for p, info in PROVIDERS.items():
         out[p] = {"key": provider_key(cfg, p)[1], "model": provider_model(cfg, p), "default_model": info["model"], "env": info["env"]}
     return out
@@ -755,6 +787,19 @@ POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_
                "/api/settings": api_settings_save, "/api/settings/test": api_settings_test}
 
 
+def call_route(path, query, body):
+    """One API call, for both hosts: GET with a query (body None) or POST with a JSON object. Returns (status, answer)."""
+    fn = (GET_ROUTES if body is None else POST_ROUTES).get(path)
+    if not fn:
+        return 404, {"error": "Not found"}
+    try:
+        return 200, fn(query if body is None else body)
+    except ApiError as e:
+        return e.status, {"error": e.message}
+    except Exception as e:  # keep the app alive, show the reason
+        return 500, {"error": f"{type(e).__name__}: {e}"}
+
+
 # ----------------------------------------------------------------- HTTP layer
 
 class Handler(BaseHTTPRequestHandler):
@@ -791,9 +836,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b"Forbidden", "text/plain")
         if u.path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
-        if u.path == "/":
+        if u.path in ("/", "/static/index.html"):
             if not self._token_ok(q.get("t", [""])[0]):
                 return self._send(403, b"Open the URL printed in the terminal (it contains a token).", "text/plain")
+            if u.path == "/":  # the page uses paths relative to static/, so it lives there
+                return self._send(302, b"", "text/plain", {"Location": "/static/index.html?" + u.query})
             csp = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                    "connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'")
             return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8",
@@ -803,19 +850,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (STATIC / name).read_bytes(), STATIC_TYPES[name])
         if u.path.startswith("/static/") and FONT_RE.match(u.path[8:]) and (STATIC / u.path[8:]).is_file():
             return self._send(200, (STATIC / u.path[8:]).read_bytes(), "font/woff2")
-        fn = GET_ROUTES.get(u.path)
-        if not fn:
+        if u.path not in GET_ROUTES:
             return self._send(404, b"Not found", "text/plain")
         if not self._token_ok(self.headers.get("X-Token", "")):
             return self._json(403, {"error": "Bad token"})
-        self._run(lambda: fn(q))
+        self._json(*call_route(u.path, q, None))
 
     def do_POST(self):
         u = urlparse(self.path)
         if not self._host_ok():
             return self._send(403, b"Forbidden", "text/plain")
-        fn = POST_ROUTES.get(u.path)
-        if not fn:
+        if u.path not in POST_ROUTES:
             return self._send(404, b"Not found", "text/plain")
         if not self._token_ok(self.headers.get("X-Token", "")):
             return self._json(403, {"error": "Bad token"})
@@ -831,26 +876,157 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             return self._json(400, {"error": "Bad JSON"})
-        self._run(lambda: fn(body))
+        self._json(*call_route(u.path, None, body))
 
-    def _run(self, call):
+
+# ----------------------------------------------------------------- desktop window (pywebview, no server)
+
+def file_url_path(url):
+    """The normalised file path of a file:// URL, or None."""
+    u = urlparse(url or "")
+    return os.path.normcase(os.path.normpath(url2pathname(u.path))) if u.scheme == "file" else None
+
+
+class DesktopApi:
+    """What the desktop page can call: request(url, body), the same calls as the HTTP API.
+    Only names without an underscore reach the page, so the window and page stay private."""
+
+    def __init__(self, page_url):
+        self._page = file_url_path(page_url)
+        self._window = None
+
+    def _on_own_page(self):
         try:
-            self._json(200, call())
-        except ApiError as e:
-            self._json(e.status, {"error": e.message})
-        except Exception as e:  # keep the server alive, show the reason
-            self._json(500, {"error": f"{type(e).__name__}: {e}"})
+            return self._window is not None and file_url_path(self._window.get_current_url()) == self._page
+        except Exception:
+            return False
+
+    def request(self, url, body=None):
+        if not self._on_own_page():  # a link led the window elsewhere: that page gets nothing
+            return {"ok": False, "error": "Refused: not the editor's page"}
+        if not isinstance(url, str) or (body is not None and not isinstance(body, dict)):
+            return {"ok": False, "error": "Bad request"}
+        if body is not None and len(json.dumps(body)) > MAX_BODY:
+            return {"ok": False, "error": "Bad request size"}
+        u = urlparse(url)
+        status, out = call_route(u.path, parse_qs(u.query), body)
+        return {"ok": True, "data": out} if status == 200 else {"ok": False, "status": status, "error": out["error"]}
+
+
+WAIT_HTML = ("<!DOCTYPE html><html><body style=\"font:15px system-ui,sans-serif;color:#555;display:grid;"
+             "place-items:center;height:90vh;margin:0\">Choose the folder with your repos or markdown files.</body></html>")
+
+
+def choose_root(window, webview, first):
+    """The folder to open: the one given at start, else one from a folder dialog. None when the user cancels."""
+    cand = first
+    while True:
+        if cand is not None:
+            cand = Path(cand).expanduser().resolve()
+            if cand.is_dir():
+                STATE["root"] = cand
+                if discover_repos():
+                    return cand
+            if not window.create_confirmation_dialog(
+                    "Modern MD Editor", f"No Git repos or markdown files found in {cand}.\n\nChoose another folder?"):
+                return None
+        cfg = load_config()
+        dialog = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or webview.FOLDER_DIALOG
+        last = cfg["folder"] if cfg["folder"] and Path(cfg["folder"]).is_dir() else str(Path.home())
+        picked = window.create_file_dialog(dialog, directory=last)
+        if not picked:
+            return None
+        cand = picked[0] if isinstance(picked, (list, tuple)) else picked
+
+
+def run_desktop(first, self_test=None):
+    """Open the app in its own window. Returns False if no window can be shown (then the caller uses the browser)."""
+    try:
+        import webview
+    except ImportError:
+        notify("No window: pywebview is not installed (pip install pywebview). Using the browser instead.")
+        return False
+    page = (STATIC / "index.html").resolve().as_uri()
+    api = DesktopApi(page)
+    window = webview.create_window(f"Modern MD Editor {__version__}", html=WAIT_HTML, js_api=api,
+                                   width=1280, height=860, min_size=(760, 560), maximized=True, text_select=True)
+    api._window = window
+
+    def start():
+        root = choose_root(window, webview, first)
+        if root is None:
+            window.destroy()
+            return
+        setup_ssh_batch_mode(root)
+        with CONFIG_LOCK:
+            cfg = load_config()
+            if cfg["folder"] != str(root):
+                cfg["folder"] = str(root)
+                try:
+                    save_config(cfg)
+                except OSError:
+                    pass  # only a convenience for next time
+        window.set_title(f"Modern MD Editor {__version__}: {root}")
+        window.load_url(page)
+        if self_test:
+            desktop_self_test(window, self_test)
+
+    storage = config_path().parent / "webview"
+    try:
+        webview.start(start, private_mode=False, storage_path=str(storage))
+    except Exception as e:  # no web view on this system
+        notify(f"No window: {e}. Using the browser instead.")
+        return False
+    return True
+
+
+def notify(msg):
+    """Print, and on Windows without a console (the packaged app) also show it in a message box."""
+    print(msg, flush=True)
+    if os.name == "nt" and sys.stdout is None:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, "Modern MD Editor", 0x40)
+
+
+def desktop_self_test(window, out_file):
+    """For the release check: wait until the page has listed repos and files through Python, write what it saw, close."""
+    result = {"ok": False}
+    for _ in range(120):
+        time.sleep(0.5)
+        try:
+            seen = window.evaluate_js("JSON.stringify({repos: document.querySelectorAll('#repo option').length, "
+                                      "files: document.querySelectorAll('#files li').length, "
+                                      "fonts: [...document.fonts].filter((f) => f.status === 'loaded').length, "
+                                      "protocol: location.protocol, host: !!window.MDE_HOST})")
+            seen = json.loads(seen) if isinstance(seen, str) else (seen or {})
+        except Exception as e:
+            seen = {"error": str(e)}
+        if seen.get("repos") and seen.get("files") and seen.get("fonts"):
+            result = {"ok": True, **seen}
+            break
+        result = {"ok": False, **seen}
+    Path(out_file).write_text(json.dumps(result), encoding="utf-8")
+    window.destroy()
 
 
 def main():
     ap = argparse.ArgumentParser(description="Edit markdown files in local Git repos and plain folders.")
-    ap.add_argument("root", nargs="?", default=".", help="folder with your repos or markdown files")
-    ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("root", nargs="?", help="folder with your repos or markdown files (the window asks if left out)")
+    ap.add_argument("--browser", action="store_true", help="run as a local server and open the browser instead of a window")
+    ap.add_argument("--no-browser", action="store_true", help="run as a local server and do not open anything")
+    ap.add_argument("--port", type=int, default=8765, help="port in browser mode")
+    ap.add_argument("--self-test", help=argparse.SUPPRESS)  # release check: open the window, write what the page saw
     ap.add_argument("--version", action="version", version=f"Modern MD Editor {__version__}")
     args = ap.parse_args()
 
-    root = Path(args.root).expanduser().resolve()
+    if not (args.browser or args.no_browser):
+        if run_desktop(args.root, args.self_test):
+            return
+    run_server(args)
+
+
+def run_server(args):
+    root = Path(args.root or ".").expanduser().resolve()
     if not root.is_dir():
         raise SystemExit(f"Not a folder: {root}")
     STATE["root"] = root
@@ -870,7 +1046,7 @@ def main():
     if server is None:
         raise SystemExit(f"Ports {args.port}-{args.port + 9} are busy. Use --port.")
 
-    url = f"http://127.0.0.1:{server.server_address[1]}/?t={STATE['token']}"
+    url = f"http://127.0.0.1:{server.server_address[1]}/static/index.html?t={STATE['token']}"
     print(f"Modern MD Editor {__version__}", flush=True)
     git_n = [n for n, p in repos.items() if not is_local(p)]
     local_n = [n for n, p in repos.items() if is_local(p)]

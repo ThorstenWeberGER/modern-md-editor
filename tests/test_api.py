@@ -38,14 +38,17 @@ try:
     s, j = call("/api/files?repo=alpha"); check("only tracked md", j.get("files") == ["README.md", "docs/guide.md", "docs/html.md"], j)
     s, j = call("/api/file?repo=alpha&path=docs/guide.md"); check("crlf normalised to lf", "\r" not in j["content"] and j["content"].startswith("# Guide\n"), j)
     s, j = call("/api/file?repo=alpha&path=README.md"); check("front matter kept in content", j["content"].startswith("---\ntitle: Hello"), j)
-    s, j = call("/api/repos", token="bad"); check("bad token refused", s == 403)
-    s, j = call("/api/repos", token=""); check("no token refused", s == 403)
+    s, j = call("/api/repos", None, "bad"); check("bad token refused", s == 403)
+    s, j = call("/api/repos", None, ""); check("no token refused", s == 403)
     s, j = call("/api/repos", host="evil.example.com"); check("foreign Host refused", s == 403)
     for p in ["../beta/beta.md", "untracked.md", "notes.txt", "/etc/passwd", "docs/../README.md"]:
         s, j = call("/api/file?repo=alpha&path=" + urllib.request.quote(p)); check("path refused: " + p, s == 404, (s, j))
     s, j = call("/api/files?repo=../beta"); check("repo name refused", s == 404)
     c = http.client.HTTPConnection("127.0.0.1", 8890); c.request("GET", "/"); r = c.getresponse(); check("index needs token", r.status == 403); r.read()
-    c.request("GET", "/?t=" + tok); r = c.getresponse(); html = r.read().decode(); check("index served with CSP", r.status == 200 and "Content-Security-Policy" in dict(r.getheaders()) and "Modern MD Editor" in html)
+    c.request("GET", "/?t=" + tok); r = c.getresponse(); r.read(); check("/ sends the page's address", r.status == 302 and r.getheader("Location") == "/static/index.html?t=" + tok, r.status)
+    c.request("GET", "/static/index.html"); r = c.getresponse(); r.read(); check("page needs token", r.status == 403)
+    c.request("GET", "/static/index.html?t=" + tok); r = c.getresponse(); html = r.read().decode(); check("index served with CSP", r.status == 200 and "Content-Security-Policy" in dict(r.getheaders()) and "Modern MD Editor" in html)
+    c.request("GET", "/static/desktop-shim.js"); r = c.getresponse(); r.read(); check("desktop shim served", r.status == 200)
     c.request("GET", "/static/../md_editor.py"); r = c.getresponse(); check("static traversal refused", r.status == 404); r.read()
 
     # local folder without Git
@@ -172,6 +175,36 @@ try:
 
     # ssh never waits for a passphrase; the user's own ssh command is kept
     saved = {k: os.environ.pop(k, None) for k in ("GIT_SSH", "GIT_SSH_COMMAND")}
+    # desktop window: same calls without HTTP, only for the app's own page
+    m.STATE["root"] = __import__("pathlib").Path(ROOT)
+    page = (m.STATIC / "index.html").resolve().as_uri()
+    class FakeWindow:
+        url = page
+        def get_current_url(self): return self.url
+    api = m.DesktopApi(page)
+    r = api.request("/api/repos"); check("desktop: refused before the window exists", r["ok"] is False, r)
+    win = FakeWindow(); api._window = win
+    r = api.request("/api/files?repo=alpha"); check("desktop: GET answered", r["ok"] and r["data"]["files"] == ["README.md", "docs/guide.md", "docs/html.md"], r)
+    r = api.request("/api/file?repo=alpha&path=../beta/beta.md"); check("desktop: path check applies", r["ok"] is False and r["status"] == 404, r)
+    r = api.request("/api/checkout", {"repo": "alpha", "branch": "-x"}); check("desktop: POST answered with the error", r["ok"] is False and r["status"] == 400, r)
+    r = api.request("/api/save", "not an object"); check("desktop: body must be an object", r["ok"] is False, r)
+    r = api.request("/api/nope"); check("desktop: unknown call", r["ok"] is False and r["status"] == 404, r)
+    win.url = page + "#x"; r = api.request("/api/repos"); check("desktop: own page with a #part", r["ok"], r)
+    for other in ("https://evil.example.com/", "file:///tmp/other.html", "", None):
+        win.url = other; r = api.request("/api/repos"); check(f"desktop: refused on {other!r}", r["ok"] is False and "Refused" in r["error"], r)
+    check("desktop: API shows only request()", [n for n in dir(api) if not n.startswith("_")] == ["request"])
+    # the claude CLI is found outside PATH too (installed after the app started)
+    import tempfile as _t
+    home = _t.mkdtemp(); os.makedirs(home + "/.local/bin"); open(home + "/.local/bin/claude", "w").close(); os.chmod(home + "/.local/bin/claude", 0o755)
+    saved_env = {k: os.environ.get(k) for k in ("PATH", "HOME")}
+    os.environ["PATH"] = "/nonexistent"; os.environ["HOME"] = home
+    check("CLI found in ~/.local/bin", m.find_cli() == home + "/.local/bin/claude", m.find_cli())
+    os.remove(home + "/.local/bin/claude")
+    if m.find_cli() is None:
+        check("missing CLI says where it looked", "not found on PATH or in " in m.call_cli("x")[1] and ".local/bin" in m.call_cli("x")[1])
+    for k, v in saved_env.items():
+        os.environ[k] = v
+
     m.setup_ssh_batch_mode(ROOT)
     check("ssh batch mode by default", m.GIT_ENV.get("GIT_SSH_COMMAND") == "ssh -o BatchMode=yes", m.GIT_ENV.get("GIT_SSH_COMMAND"))
     subprocess.run(["git", "-C", f"{ROOT}/alpha", "config", "core.sshCommand", "C:/Windows/System32/OpenSSH/ssh.exe"])

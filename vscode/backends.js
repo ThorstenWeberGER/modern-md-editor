@@ -25,10 +25,19 @@ function personalRulesFile() {
   try { return fs.statSync(f).isFile() ? f : null; } catch (e) { return null; }
 }
 
+// Folders the claude installers use. VS Code keeps the PATH it started with, so a CLI installed later is only found here.
+function cliDirs() {
+  const home = os.homedir();
+  const dirs = [path.join(home, '.local', 'bin'), path.join(home, '.claude', 'local')];
+  if (process.platform === 'win32') { if (process.env.APPDATA) dirs.push(path.join(process.env.APPDATA, 'npm')); }
+  else dirs.push(path.join(home, '.npm-global', 'bin'), '/opt/homebrew/bin', '/usr/local/bin');
+  return dirs;
+}
+
 function findCli() {
   const names = process.platform === 'win32' ? ['claude.cmd', 'claude.exe', 'claude'] : ['claude'];
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
-    if (!dir) continue;
+  const onPath = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of [...onPath, ...cliDirs()]) {
     for (const n of names) {
       const f = path.join(dir, n);
       try { if (fs.statSync(f).isFile()) return f; } catch (e) { /* not here */ }
@@ -40,7 +49,7 @@ function findCli() {
 // Runs `claude -p` in an empty temp folder, prompt on stdin. Resolves {text} or {error}.
 function callCli(prompt, rulesFile) {
   const exe = findCli();
-  if (!exe) return Promise.resolve({ error: 'claude CLI not found' });
+  if (!exe) return Promise.resolve({ error: 'claude CLI not found on PATH or in ' + cliDirs().join(', ') });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mde-ask-')); // Claude cannot see the repo
   const args = [...CLI_ARGS, ...(rulesFile ? ['--append-system-prompt-file', rulesFile] : [])];
   // Windows cannot start a .cmd file without a shell; the arguments are fixed, the path is quoted.
@@ -130,4 +139,4 @@ async function runBackend(cfg, prompt, rulesFile, only) {
   throw new BackendError('No AI backend is set up. Open Settings to check the Claude CLI or add an API key. (' + missing.join('; ') + ')');
 }
 
-module.exports = { BACKENDS, PROVIDERS, MODEL_RE, KEY_RE, BackendError, personalRulesFile, findCli, callCli, runBackend };
+module.exports = { BACKENDS, PROVIDERS, MODEL_RE, KEY_RE, BackendError, personalRulesFile, cliDirs, findCli, callCli, runBackend };
