@@ -258,6 +258,16 @@ try:
     w.evaluate("window.__fail='Disk on fire'"); w.select_option("#repo","beta"); expect(w.locator("#files-msg")).to_have_text("Disk on fire")
     check("loading error replaces the message", "bad" in w.locator("#files-msg").get_attribute("class") and w.locator("#files li").count()==0)
     w.evaluate("window.__fail=''")
+    # a slow folder load must not overwrite a repo the user picked meanwhile
+    w.evaluate("()=>{localStorage.setItem('mde.last:/tmp/mdtest/work', JSON.stringify({repo:'alpha',file:'README.md'})); window.__hold=new Promise((r)=>{window.__release=r})}")
+    w.click("#open-folder"); w.locator("#w-recent button").first.click()
+    w.wait_for_function("()=>window.__calls.some((c)=>c[0]==='/api/files?repo=alpha') && window.__hold===null"); expect(w.locator("#files-msg")).to_have_text("Loading…")
+    w.select_option("#repo","beta"); expect(w.locator("#files li")).to_have_text(["beta.md"])
+    w.evaluate("()=>{window.__release()}"); w.wait_for_timeout(500)
+    check("late answer for the old repo is dropped: picker, files, open file and saved place stay on the new repo",
+          w.locator("#repo").input_value()=="beta" and w.locator("#files li").all_inner_texts()==["beta.md"] and w.locator("#path").inner_text()=="No file open"
+          and w.locator("#files-msg").is_hidden() and w.evaluate("()=>localStorage.getItem('mde.last:/tmp/mdtest/work')")=='{"repo":"beta","file":""}',
+          [w.locator("#repo").input_value(), w.locator("#files li").all_inner_texts(), w.locator("#path").inner_text(), w.evaluate("()=>localStorage.getItem('mde.last:/tmp/mdtest/work')")])
     w.click("#open-folder"); w.click("#w-clone"); w.fill("#w-clone-url","o/beta"); w.click("#w-clone-go")
     expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#status")).to_contain_text("Cloned beta")
     check("start screen: clone asks Python with pick and selects the new repo", w.locator("#repo").input_value()=="beta" and ["/api/clone",{"url":"o/beta","pick":True}] in w.evaluate("window.__calls"))
