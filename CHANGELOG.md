@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release is a pre-release: things may still change between minor versions.
 
+## 0.9.0 (2026-12-21)
+
+- **Save and Commit are separate, like VS Code:** Save (Ctrl+S) writes the file only, in Git repos too, and refuses if the file changed on disk since you opened it (before, Save in a repo could overwrite such a change). A new **Source Control** panel below the files shows the branch, commits ahead and behind (↑ ↓) and the changed files with checkboxes. **Commit** commits only the checked files, on the current or a new branch. **Publish / Push / Pull** push only the current branch under its own name, never forced, and pull only by fast-forward; a branch that has both new local and new remote commits shows **Diverged** and is left to git. Git messages stay until you close them, and the note on main/master says why it is yellow.
+- **File browser like VS Code:** the sidebar shows a folder tree (folders first, open folders remembered, the open file's folder opens by itself, full keyboard use). Typing in the filter shows a flat list of matches with their folder. **Ctrl+P** (or the magnifier button) jumps to any file in any repo or local folder of the open folder.
+- **Back where you left off:** the last repo and file in each folder open again at start, after switching folders, or after a reload. The open folder's name shows at the top of the sidebar, with a **Change** button to switch folders, and the file list says "Loading…" while it loads.
+- **VS Code plugin: text sizes follow VS Code.** The document uses your editor font size and the rest your interface size, and both change with zoom or the setting. With VS Code's default editor size (14 px) the document text is smaller than before (17 px). The other ways to run the app keep their own sizes.
+
 ## 0.8.2 (2026-12-21)
 
 - **Images in the VS Code plugin:** images with a path relative to the file (`docs/shot.png`) or to the workspace folder (`/docs/shot.png`) now show as pictures, as wide as the page at most. Web images (`https://...`), paths outside the workspace folder and missing files still show their alt text. The markdown is saved exactly as written. The local app and the executables still show the alt text.
