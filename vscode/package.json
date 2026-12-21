@@ -5,6 +5,15 @@
   "version": "0.8.2",
   "publisher": "thorstenweberger",
   "license": "MIT",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0d0b0a",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/ThorstenWeberGER/modern-md-editor#readme",
+  "bugs": {
+    "url": "https://github.com/ThorstenWeberGER/modern-md-editor/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/ThorstenWeberGER/modern-md-editor"

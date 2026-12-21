@@ -2,25 +2,61 @@
 
 # Modern MD Editor
 
+[![Tests and build](https://github.com/ThorstenWeberGER/modern-md-editor/actions/workflows/build.yml/badge.svg)](https://github.com/ThorstenWeberGER/modern-md-editor/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/ThorstenWeberGER/modern-md-editor?include_prereleases&label=release)](https://github.com/ThorstenWeberGER/modern-md-editor/releases)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=thorstenweberger.modern-md-editor)
+[![MIT licence](https://img.shields.io/github/license/ThorstenWeberGER/modern-md-editor)](LICENSE)
+
 **Edit markdown files like a normal document, and talk each change through with Claude first.**
 
-Many teams keep handbooks, notes and guides as markdown files, on GitHub or just in a folder. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to. When you are done, one click saves your change: to GitHub, or simply to the file on your computer.
+Many teams keep handbooks, notes and guides as markdown files, on GitHub or just in a folder. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to.
 
-**Status: early version 0.6.0.** It works and is tested, but details may still change before version 1.0. What changed in each version is in the [changelog](CHANGELOG.md).
+**Two ways to use it:**
 
-## Before you start
+- **In VS Code** (recommended): a plugin that opens any markdown file in the editor, right next to your code. See [VS Code plugin](#vs-code-plugin).
+- **As an app of its own** for Windows, Mac and Linux, for people who do not use VS Code. See [Standalone app](#standalone-app).
+
+**Status: early version.** It works and is tested, but details may still change before version 1.0. What changed in each version is in the [changelog](CHANGELOG.md).
+
+## VS Code plugin
+
+![VS Code with a markdown file open in Modern MD Editor: the formatted document in the middle, the conversation with Claude on the right](docs/images/vscode.png)
+
+The plugin opens any `.md` file in VS Code as a formatted document, with the Claude panel on the right. VS Code saves the file, and its Source Control view commits and pushes as usual.
+
+**Install it:**
+
+1. In VS Code, open the Extensions view (`Ctrl+Shift+X`, Mac: `Cmd+Shift+X`).
+2. Search for **Modern MD Editor** and click **Install**. In Cursor or VSCodium it comes from Open VSX under the same name.
+3. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar (or right-click the file in the Explorer). **Reopen as Text** goes back.
+
+**Make it the default for markdown:** VS Code opens `.md` files in its own text editor and offers this one as a choice. To open them here every time, open any `.md` file, right-click its tab, choose **Reopen Editor With...**, then **Configure default editor for '*.md'...** and pick **Modern MD Editor**. Or add this to your `settings.json`:
+
+```json
+"workbench.editorAssociations": { "*.md": "modernMdEditor.editor" }
+```
+
+**Reopen as Text** still opens the plain text when you need it. To undo, pick **Text Editor** the same way, or remove the line.
+
+Without the Marketplace: download `modern-md-editor.vsix` from the [latest release](https://github.com/ThorstenWeberGER/modern-md-editor/releases), then run **Extensions: Install from VSIX...** from the command palette (`Ctrl+Shift+P`).
+
+**Connect Claude:** click the gear in the editor's top bar and pick one of the ways in [Before you start](#before-you-start). API keys go to VS Code's secret storage.
+
+## Standalone app
+
+### Before you start
 
 - **It is free.** The editor costs nothing and you may use it for any purpose. Using Claude may cost money, depending on how you connect it (see below).
 - **For files on GitHub, you need Git and a GitHub login.** Git is the free tool that keeps track of file versions. If you can already upload changes to your GitHub project from your computer, you are set. If not, install [GitHub Desktop](https://desktop.github.com), sign in once, and download (clone) your project with it.
 - **For files in a normal folder, you need nothing else.** The editor opens any folder with markdown files and saves straight to disk.
-- **You need one way to reach Claude.** Pick one:
+- **You need one way to reach Claude** (the VS Code plugin too). Pick one:
   - [Claude Code](https://claude.com/claude-code), signed in with your Claude account. Easiest if you already use it.
   - An Anthropic API key from [console.anthropic.com](https://console.anthropic.com). You pay per use.
   - An OpenRouter key from [openrouter.ai](https://openrouter.ai). You pay per use.
 
   An API key is a password that lets a program use your paid account. You paste it once in Settings.
 
-## Start in 3 steps
+### Start in 3 steps
 
 1. **Download the file for your computer:**
    [Windows](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor-windows.exe) ·
@@ -31,7 +67,7 @@ Many teams keep handbooks, notes and guides as markdown files, on GitHub or just
 
 Windows may warn you the first time, because the file has no publisher signature yet. Click "More info", then "Run anyway".
 
-### Starting the file
+#### Starting the file
 
 On Windows a double-click is enough. You can also give the folder when you start it, for example from a shortcut or PowerShell.
 
@@ -48,8 +84,6 @@ xattr -d com.apple.quarantine modern-md-editor-macos && chmod +x modern-md-edito
 # Linux
 chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 ```
-
-Using VS Code? It opens any markdown file there, on GitHub or not. Install the [VS Code plugin](https://github.com/ThorstenWeberGER/modern-md-editor/releases/download/v0.6.0/modern-md-editor.vsix) instead (details under "For developers").
 
 ## What you can do
 
@@ -81,7 +115,7 @@ Click the gear icon at the top.
 
 | Setting | What it does |
 |---|---|
-| **Look** | Switches between the seven designs. |
+| **Look** | Switches between the eight designs. |
 | **AI connection** | Choose Claude Code, Anthropic or OpenRouter, or let the editor pick. **Test connection** checks that it works and shows the answer. |
 | **API key and model** | Paste your key here. The model is the Claude version to use; the default is fine. |
 | **Use my Claude instructions** | If you use Claude Code with your own writing rules, Claude follows them here too. |
@@ -131,7 +165,7 @@ The window runs no server: the page calls Python directly, and only the editor's
 | Editor bundle, after changing `src/editor.js` | `npm install && npm run build` |
 | Banner, after changing `docs/hero-banner.html` | `python docs/render_banner.py` |
 
-**Release:** GitHub Actions tests every push and builds the executables on Windows, macOS and Linux. Raise the version in `md_editor.py` and `vscode/package.json`, add it to `CHANGELOG.md`, then push a tag such as `v0.5.0` (or create the release with that tag on GitHub). The build attaches the files. Versions before 1.0 are marked as pre-releases. Tests are described in [tests/README.md](tests/README.md), the full rules in [SPEC.md](SPEC.md).
+**Release:** GitHub Actions tests every push and builds the executables on Windows, macOS and Linux, and the plugin. Raise the version in `md_editor.py` and `vscode/package.json`, add it to `CHANGELOG.md`, then push a tag such as `v0.5.0` (or create the release with that tag on GitHub). The build attaches the files. Versions before 1.0 are marked as pre-releases. The same tag publishes the plugin to the VS Code Marketplace and Open VSX, if the repository secrets `VSCE_PAT` and `OVSX_PAT` are set (Settings, Secrets and variables, Actions); without them that step is skipped. The plugin's icon is rendered from `vscode/icon.html` with `python docs/render_banner.py --icon`. Tests are described in [tests/README.md](tests/README.md), the full rules in [SPEC.md](SPEC.md).
 
 </details>
 

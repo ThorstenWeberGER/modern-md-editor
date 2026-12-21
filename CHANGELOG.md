@@ -6,6 +6,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 
 - **Images in the VS Code plugin:** images with a path relative to the file (`docs/shot.png`) or to the workspace folder (`/docs/shot.png`) now show as pictures, as wide as the page at most. Web images (`https://...`), paths outside the workspace folder and missing files still show their alt text. The markdown is saved exactly as written. The local app and the executables still show the alt text.
 
+- **VS Code plugin ready for the Marketplace:** the plugin has an icon and a README of its own for its Marketplace page. A version tag also publishes it to the VS Code Marketplace and Open VSX, once the repository secrets `VSCE_PAT` and `OVSX_PAT` are set.
+- **README:** the VS Code plugin comes first, with how to install it and make it the default editor for `.md` files; status badges for tests, the latest release, the Marketplace and the licence.
+
 ## 0.8.1 (2026-12-21)
 
 - **No more restyle notice on normal files:** the formatted editor keeps every block you did not change exactly as written (line breaks inside a paragraph, `|---|` table rows, blank lines, list numbers). Only blocks you edit are written in its own style. Before, opening a file such as this README warned that about 7 lines would be restyled on save.

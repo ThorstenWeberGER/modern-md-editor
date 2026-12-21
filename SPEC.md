@@ -6,7 +6,7 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 ## Three ways to run it
 - **Local app:** `python md_editor.py [folder]` opens the app in its own window (see Desktop window). Without a folder it reopens the folder opened last; on the very first start it shows the start screen. The window needs `pywebview` (`pip install pywebview`); everything else is Python standard library only. Without pywebview, or with `--browser`, it starts the local server and opens the browser instead (see Browser mode).
 - **Executables:** the same app packed with Python into one file per system (Windows, macOS, Linux), so no Python install is needed. Git must still be installed. The Windows file includes pywebview: it opens its own window and no console. Git and the Claude CLI also run without a console window, so no empty windows appear. The macOS and Linux files run in browser mode (see Known limits). Built by GitHub Actions on each system and attached to a GitHub release for each version tag.
-- **VS Code plugin:** opens `.md` files in the same editor, Claude panel and skins inside VS Code ("Open in Modern MD Editor", or Open With). VS Code owns the file: every change goes into VS Code's document, VS Code saves, and branches, commits and push use VS Code's own git tools. The git sidebar is not shown. Installed from a `.vsix` file.
+- **VS Code plugin:** opens `.md` files in the same editor, Claude panel and skins inside VS Code ("Open in Modern MD Editor", or Open With). VS Code owns the file: every change goes into VS Code's document, VS Code saves, and branches, commits and push use VS Code's own git tools. The git sidebar is not shown. Installed from the VS Code Marketplace or Open VSX (for VS Code forks such as Cursor and VSCodium), or from the `.vsix` file attached to each GitHub release.
 
 ## Desktop window
 - One window titled "Modern MD Editor", using the system's web view (Windows: Edge WebView2, part of Windows 10 and 11; macOS: WebKit; Linux: GTK or Qt if installed). No web server, no port, no token.
@@ -30,6 +30,8 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - One version number (Semantic Versioning) for the app, the executables and the plugin: `__version__` in `md_editor.py`, `version` in `vscode/package.json`, and the top entry of `CHANGELOG.md`. A test checks they match, and that a release tag (`v0.5.0`) matches too.
 - The version shows at start-up, with `--version`, and at the bottom of Settings.
 - Versions before 1.0.0 are published as GitHub pre-releases.
+- A version tag also publishes the plugin to the VS Code Marketplace (repository secret `VSCE_PAT`) and to Open VSX (secret `OVSX_PAT`). Without a secret, that step is skipped and the release still goes out. Plugin versions before 1.0.0 carry VS Code's "Preview" label.
+- The plugin has an icon (`vscode/icon.png`, 256x256, rendered from `vscode/icon.html`) and its own README (`vscode/README.md`), shown on the Marketplace page. Its pictures use full `https://` addresses, because the Marketplace cannot load relative paths from a subfolder.
 
 ## Scope
 - Repos: all Git repos found directly inside one parent folder (the folder given at start or opened from the start screen), or that folder itself. More repos can be added from inside the app by cloning from GitHub.

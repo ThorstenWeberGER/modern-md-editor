@@ -1,5 +1,6 @@
 # Tests, then builds the executables (Windows, macOS, Linux) and the VS Code plugin.
-# A tag like v0.5.0 also publishes them as a GitHub release. Versions before 1.0.0 are marked as pre-releases.
+# A tag like v0.5.0 also publishes them as a GitHub release (versions before 1.0.0 as pre-releases)
+# and the plugin to the VS Code Marketplace and Open VSX, if their secrets are set.
 name: build
 
 on:
@@ -118,3 +119,24 @@ jobs:
           else
             gh release create "$TAG" files/* --repo "$REPO" --title "Modern MD Editor ${TAG#v}" --generate-notes $PRE
           fi
+
+  # Publishes the plugin to the VS Code Marketplace and Open VSX (Cursor, VSCodium).
+  # Each store is skipped when its secret is not set, so the GitHub release still goes out.
+  marketplace:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/setup-node@v7
+        with: { node-version: "20" }
+      - uses: actions/download-artifact@v8
+        with: { name: modern-md-editor.vsix, path: . }
+      - name: VS Code Marketplace
+        if: env.VSCE_PAT != ''
+        run: npx --yes @vscode/vsce@3 publish --packagePath modern-md-editor.vsix
+      - name: Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx --yes ovsx publish modern-md-editor.vsix --pat "$OVSX_PAT"
