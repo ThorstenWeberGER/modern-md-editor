@@ -130,6 +130,8 @@ function makeContext() {
   await page.waitForFunction(() => true, null, { timeout: 400 }).catch(() => {});
   await new Promise((r) => setTimeout(r, 400));
   check('edit reaches the document, CRLF kept', doc.dirty && doc.getText().includes('First paragraph. Added.\r\n'), doc.getText());
+  await page.keyboard.press('Control+p');
+  check('Ctrl+P stays with VS Code (no Go to file dialog)', await page.locator('#quick').isHidden());
   await page.keyboard.press('Control+s');
   await new Promise((r) => setTimeout(r, 300));
   check('Ctrl+S saves through VS Code', doc.saves === 1 && fs.readFileSync(file, 'utf8').includes('Added.'), doc.saves);
