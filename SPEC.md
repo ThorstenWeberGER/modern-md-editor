@@ -46,7 +46,7 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 ## File browser
 - **Tree,** like VS Code's Explorer: folders first, then files, each sorted by name (case ignored). A folder opens and closes with a click or with Enter or Space; its chevron shows which. Built in the page from the file list (`/api/files`): no extra server call, no other paths.
 - Open folders are remembered per repo or local folder (localStorage, or the desktop window's storage). Opening a file opens the folders it sits in. The open file is highlighted.
-- **Keyboard:** Tab reaches the tree. Up and Down move between rows, Right opens a folder (or moves into it), Left closes it (or moves to its parent folder), Enter or Space opens a file.
+- **Keyboard:** Tab reaches the tree. Up and Down move between rows, Right opens a folder (or moves into it), Left closes it (or moves to its parent folder), Home and End jump to the first and last row, Enter or Space opens a file.
 - **Filter:** typing in the filter shows a flat list of the matching files with their folder path (match anywhere in the path, case ignored). Clearing it brings the tree back.
 - **Go to file (Ctrl+P, or the button next to the filter):** a small dialog searches the files of every repo and local folder of the open folder as `repo/path`. Every word typed must appear in it; if none do, the letters in order are enough. Matches in the file name come first. Up and Down pick, Enter opens (switching repo first, with the usual unsaved-changes question), Escape or a click outside closes. The other repos' file lists are loaded when the dialog opens. Not in the VS Code plugin (Ctrl+P stays VS Code's).
 

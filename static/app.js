@@ -248,6 +248,7 @@
   async function loadRepos(select) {
     const repos = await api('/api/repos');
     S.repos = repos;
+    quick.lists.clear(); // lists of a folder opened before never show
     const sel = $('repo');
     sel.textContent = '';
     const both = repos.some((r) => r.local) && repos.some((r) => !r.local);
@@ -330,6 +331,8 @@
     treeState();
     const q = $('filter').value.trim().toLowerCase();
     const ul = $('files');
+    const had = document.activeElement && document.activeElement.parentNode === ul ? document.activeElement : null;
+    if (!focus && had) focus = { path: had.dataset.path, dir: !!had.dataset.dir }; // keep keyboard focus in the tree
     ul.textContent = '';
     ul.classList.toggle('flat', !!q);
     // Filter: a flat list of matches with their folder, as in VS Code.
@@ -392,50 +395,65 @@
 
   // ---- Go to file (Ctrl+P): every repo and local folder of the open folder
   const quick = { items: [], idx: 0, lists: new Map(), gen: 0, loading: false, back: null };
-  function quickScore(words, letters, repo, path) {
-    const full = (repo + '/' + path).toLowerCase();
+  // Lowercased "repo/path" and file name, worked out once per file list (lists are replaced, never changed).
+  const quickIndex = new WeakMap();
+  function quickEntries(repo, files) {
+    let e = quickIndex.get(files);
+    if (!e || e.repo !== repo) {
+      e = { repo, list: files.map((f) => ({ repo, path: f, full: (repo + '/' + f).toLowerCase(), name: f.slice(f.lastIndexOf('/') + 1).toLowerCase(), len: (repo + f).length })) };
+      quickIndex.set(files, e);
+    }
+    return e.list;
+  }
+  function quickScore(words, letters, it) {
     if (!words.length) return 1;
-    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
-    if (words.every((w) => full.includes(w))) return 3 + (words.some((w) => name.includes(w)) ? 2 : 0);
+    if (words.every((w) => it.full.includes(w))) return 3 + (words.some((w) => it.name.includes(w)) ? 2 : 0);
     let k = 0;
-    for (const ch of full) if (ch === letters[k] && ++k === letters.length) return 1; // letters in order
+    for (const ch of it.full) if (ch === letters[k] && ++k === letters.length) return 1; // letters in order
     return 0;
   }
+  // Scores and sorts every file: only when the text changes or a list arrives.
   function renderQuick() {
     const q = $('quick-input').value.trim().toLowerCase();
     const words = q.split(/\s+/).filter(Boolean), letters = words.join('');
     const all = [];
-    const repos = [...S.repos].sort((a, b) => (b.name === S.repo) - (a.name === S.repo));
-    for (const r of repos) {
+    for (const r of S.repos) {
       const files = r.name === S.repo ? S.files : quick.lists.get(r.name) || [];
-      for (const f of files) {
-        const score = quickScore(words, letters, r.name, f);
-        if (score) all.push({ repo: r.name, path: f, score, len: (r.name + f).length });
+      for (const it of quickEntries(r.name, files)) {
+        const score = quickScore(words, letters, it);
+        if (score) all.push({ it, score, cur: it.repo === S.repo ? 1 : 0 });
       }
     }
-    all.sort((a, b) => b.score - a.score || (b.repo === S.repo) - (a.repo === S.repo) || a.len - b.len || byName(a.repo + '/' + a.path, b.repo + '/' + b.path));
-    quick.items = all.slice(0, 50);
+    all.sort((a, b) => b.score - a.score || b.cur - a.cur || a.it.len - b.it.len || byName(a.it.full, b.it.full));
+    quick.items = all.slice(0, 50).map((x) => x.it);
     quick.idx = Math.min(quick.idx, Math.max(0, quick.items.length - 1));
     const ul = $('quick-list');
     ul.textContent = '';
     quick.items.forEach((it, n) => {
-      const li = el('li', n === quick.idx ? 'on' : '');
+      const li = el('li');
       li.id = 'quick-' + n;
       li.setAttribute('role', 'option');
-      li.setAttribute('aria-selected', String(n === quick.idx));
       const i = it.path.lastIndexOf('/');
       li.append(el('span', 'name', it.path.slice(i + 1)), el('span', 'dir', it.repo + '/' + it.path.slice(0, i + 1)));
       li.title = it.repo + '/' + it.path;
       li.onmousedown = (e) => { e.preventDefault(); pickQuick(it); };
       ul.appendChild(li);
     });
-    $('quick-input').setAttribute('aria-activedescendant', quick.items.length ? 'quick-' + quick.idx : '');
-    const on = ul.querySelector('li.on');
-    if (on) on.scrollIntoView({ block: 'nearest' });
+    $('quick-input').setAttribute('aria-expanded', String(quick.items.length > 0));
     $('quick-note').textContent = quick.loading ? 'Loading the other repos…' : !quick.items.length ? 'No matching file.' : all.length > quick.items.length ? (all.length - quick.items.length) + ' more: type more to narrow.' : '';
+    markQuick();
+  }
+  // Arrow keys only move the highlight.
+  function markQuick() {
+    const input = $('quick-input');
+    [...$('quick-list').children].forEach((li, n) => { li.classList.toggle('on', n === quick.idx); li.setAttribute('aria-selected', String(n === quick.idx)); });
+    if (quick.items.length) input.setAttribute('aria-activedescendant', 'quick-' + quick.idx); else input.removeAttribute('aria-activedescendant');
+    const on = $('quick-list').querySelector('li.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
   }
   async function openQuick() {
     if (EMBEDDED || !S.repos.length || !$('welcome').hidden) return; // not over the start screen
+    if (!$('quick').hidden) { $('quick-input').focus(); $('quick-input').select(); return; } // already open: keep the text
     quick.back = document.activeElement;
     $('quick').hidden = false;
     $('quick-input').value = ''; quick.idx = 0;
@@ -451,24 +469,28 @@
     quick.loading = false;
     if (!$('quick').hidden) renderQuick();
   }
+  function quickRefocus() {
+    if (quick.back && quick.back.isConnected && quick.back.focus) quick.back.focus();
+  }
   function closeQuick(refocus) {
     if ($('quick').hidden) return;
     $('quick').hidden = true;
     quick.gen++;
-    if (refocus && quick.back && quick.back.focus) quick.back.focus();
+    if (refocus) quickRefocus();
   }
   async function pickQuick(it) {
     closeQuick(false);
     if (it.repo !== S.repo) {
-      if (!confirmDiscard()) return;
+      if (!confirmDiscard()) { quickRefocus(); return; } // Cancel: stay where you were
       try { await selectRepo(it.repo); } catch (e) { setStatus(e.message, 'bad'); return; }
     }
     await openFile(it.path);
+    if (S.path !== it.path) quickRefocus(); // cancelled or failed
   }
   function onQuickKey(e) {
     const n = quick.items.length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      if (n) { quick.idx = (quick.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; renderQuick(); }
+      if (n) { quick.idx = (quick.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; markQuick(); }
     } else if (e.key === 'Enter') { if (n) pickQuick(quick.items[quick.idx]); }
     else if (e.key === 'Escape') closeQuick(true);
     else return;
@@ -1065,7 +1087,7 @@
         if (EMBEDDED) { clearTimeout(dirtyTimer); checkDirty(); HOST.save(); } else save();
       }
       // Go to file. Not in VS Code: there Ctrl+P is VS Code's own.
-      if (!EMBEDDED && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); openQuick(); }
+      if (!EMBEDDED && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyP') { e.preventDefault(); openQuick(); }
     });
     addEventListener('resize', updateBubble);
     addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });

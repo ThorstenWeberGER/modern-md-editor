@@ -16,7 +16,8 @@ try:
     b=p.chromium.launch(executable_path=os.environ.get("CHROME"),args=["--no-sandbox"])
     pg=b.new_page(viewport={"width":1300,"height":800}); errs=[]
     pg.on("pageerror",lambda e:errs.append(str(e))); pg.on("console",lambda m: m.type=="error" and errs.append(m.text))
-    pg.on("dialog",lambda d:d.accept())
+    dlg={"dismiss":False,"seen":[]}
+    pg.on("dialog",lambda d:(dlg["seen"].append(d.message),d.dismiss() if dlg["dismiss"] else d.accept()))
     asks=[]; pg.on("request",lambda r: r.url.endswith("/api/ask") and asks.append(r.post_data_json))
     pg.goto(url); expect(pg.locator("#files li").first).to_be_visible()
     check("git panel lives in sidebar", pg.locator(".side #save").count()==1 and pg.locator(".side #branch").count()==1 and pg.locator(".side #newbranch").count()==1 and pg.locator(".side #message").count()==1)
@@ -190,6 +191,26 @@ try:
     check("Ctrl+P: opens the file in the other repo", pg.locator("#repo").input_value()=="alpha" and pg.locator("#path").inner_text()=="docs/guide.md" and pg.locator("#quick").is_hidden())
     check("tree: the open file's folder opens, file highlighted", pg.locator("#files li.folder").get_attribute("aria-expanded")=="true" and pg.locator("#files li.on").get_attribute("data-path")=="docs/guide.md")
     pg.keyboard.press("Control+p"); pg.mouse.click(700,500); check("Ctrl+P: click outside closes", pg.locator("#quick").is_hidden())
+    # Ctrl+P is the app's (no print dialog); a second Ctrl+P keeps the text
+    pg.evaluate("()=>{window.__pp=null;addEventListener('keydown',e=>{if(e.code==='KeyP')window.__pp=e.defaultPrevented})}")
+    pg.locator("#editor p").first.click(); pg.keyboard.press("Control+p"); pg.keyboard.type("gui"); pg.keyboard.press("Control+p")
+    check("Ctrl+P: default prevented, second press keeps text and focus", pg.evaluate("window.__pp") is True and pg.input_value("#quick-input")=="gui" and pg.evaluate("()=>document.activeElement.id")=="quick-input" and pg.locator("#quick").is_visible())
+    pg.keyboard.press("Escape"); check("Ctrl+P: Escape gives focus back to the editor", pg.evaluate("()=>!!document.activeElement.closest('#editor')"))
+    # unsaved changes: switching repo from Go to file asks first; Cancel keeps file and text
+    pg.keyboard.type("Q"); expect(pg.locator("#state")).to_have_text("Unsaved changes")
+    dlg["dismiss"]=True; n=len(dlg["seen"])
+    pg.keyboard.press("Control+p"); pg.keyboard.type("bta"); expect(pg.locator("#quick-list li .name").first).to_have_text("beta.md"); pg.keyboard.press("Enter")
+    expect(pg.locator("#quick")).to_be_hidden(); dlg["dismiss"]=False
+    check("Ctrl+P: other repo with unsaved changes asks, Cancel keeps file, text and focus", len(dlg["seen"])==n+1 and "unsaved" in dlg["seen"][-1] and pg.locator("#repo").input_value()=="alpha"
+          and pg.locator("#path").inner_text()=="docs/guide.md" and pg.locator("#state").inner_text()=="Unsaved changes" and "Q" in pg.locator("#editor").inner_text() and pg.evaluate("()=>!!document.activeElement.closest('#editor')"), dlg["seen"][n:])
+    pg.keyboard.press("Control+z"); expect(pg.locator("#state")).to_have_text("Saved")
+    # a file name with HTML is shown as text and runs nothing (the server list is stubbed in the page)
+    pg.route("**/api/files?repo=beta", lambda r: r.fulfill(json={"files":["beta.md","<img src=x onerror=window.__x=1>.md"],"branch":"main"}))
+    pg.keyboard.press("Control+p"); pg.keyboard.type("onerror"); expect(pg.locator("#quick-list li")).to_have_count(1)
+    check("HTML in a file name: text in Go to file, nothing runs", pg.locator("#quick-list img").count()==0 and "<img" in pg.locator("#quick-list li .name").inner_text() and pg.evaluate("window.__x") is None)
+    pg.keyboard.press("Escape"); pg.select_option("#repo","beta"); expect(pg.locator("#files li")).to_have_count(2)
+    check("HTML in a file name: text in the tree, nothing runs", pg.locator("#files img").count()==0 and any("<img" in t for t in pg.locator("#files li").all_inner_texts()) and pg.evaluate("window.__x") is None)
+    pg.unroute("**/api/files?repo=beta"); pg.select_option("#repo","alpha"); expect(pg.locator("#files li[data-path='docs/guide.md']")).to_be_visible()
     # --- filter: flat list of matches with their folder, tree back when cleared
     pg.fill("#filter","guide")
     check("filter: flat list with folder path", rows()==["F:docs/guide.md"] and pg.locator("#files li .dir").inner_text()=="docs" and pg.locator("#files li.folder").count()==0, rows())
