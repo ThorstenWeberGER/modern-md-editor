@@ -1,4 +1,4 @@
-// Copies the shared app files into media/ for the plugin. Run: node build.js (npm run build does it too).
+// Copies the shared app files into media/ for the plugin and writes the colour themes to themes/. Run: node build.js (npm run build does it too).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -12,4 +12,5 @@ for (const f of fs.readdirSync(path.join(ROOT, 'static', 'fonts'))) fs.copyFileS
 fs.copyFileSync(path.join(ROOT, 'shared', 'prompt.js'), path.join(MEDIA, 'prompt.js'));
 fs.copyFileSync(path.join(__dirname, 'webview-shim.js'), path.join(MEDIA, 'webview-shim.js'));
 fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(__dirname, 'LICENSE'));
-console.log('Built', MEDIA);
+require('./themes').writeThemes(ROOT, __dirname);
+console.log('Built', MEDIA, 'and themes/');

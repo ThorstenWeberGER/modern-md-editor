@@ -1,8 +1,8 @@
 {
   "name": "modern-md-editor",
   "displayName": "Modern MD Editor",
-  "description": "Edit markdown like a document, and discuss passages with Claude in a side panel. Claude changes the text only when you ask.",
-  "version": "0.5.0",
+  "description": "Edit markdown like a document, and discuss passages with Claude in a side panel. Claude changes the text only when you ask. With colour themes made from its skins.",
+  "version": "0.6.0",
   "publisher": "thorstenweberger",
   "license": "MIT",
   "repository": {
@@ -13,13 +13,15 @@
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Other"
+    "Other",
+    "Themes"
   ],
   "keywords": [
     "markdown",
     "editor",
     "claude",
-    "wysiwyg"
+    "wysiwyg",
+    "theme"
   ],
   "main": "./extension.js",
   "activationEvents": [],
@@ -62,7 +64,49 @@
           "when": "resourceLangId == markdown"
         }
       ]
-    }
+    },
+    "themes": [
+      {
+        "label": "Modern MD: Quiet",
+        "uiTheme": "vs",
+        "path": "./themes/quiet-color-theme.json"
+      },
+      {
+        "label": "Modern MD: Quiet Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/quiet-dark-color-theme.json"
+      },
+      {
+        "label": "Modern MD: Git block",
+        "uiTheme": "vs",
+        "path": "./themes/git-color-theme.json"
+      },
+      {
+        "label": "Modern MD: Contact sheet",
+        "uiTheme": "vs",
+        "path": "./themes/contact-color-theme.json"
+      },
+      {
+        "label": "Modern MD: Departure board",
+        "uiTheme": "vs",
+        "path": "./themes/departure-color-theme.json"
+      },
+      {
+        "label": "Modern MD: Risograph",
+        "uiTheme": "vs",
+        "path": "./themes/riso-color-theme.json"
+      },
+      {
+        "label": "Modern MD: Darkroom",
+        "uiTheme": "vs",
+        "path": "./themes/darkroom-color-theme.json"
+      },
+      {
+        "label": "Modern MD: Distillation",
+        "uiTheme": "vs",
+        "path": "./themes/distill-color-theme.json"
+      }
+    ]
   },
   "scripts": {
     "build": "node build.js",

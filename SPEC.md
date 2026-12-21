@@ -1,4 +1,4 @@
-# Modern MD Editor: Spec (0.5.0)
+# Modern MD Editor: Spec (0.6.0)
 
 ## Goal
 Open markdown files from local Git repos or plain folders, edit them in a Docs-style formatted editor, and save them: in a Git repo as a commit pushed to GitHub, in a plain folder straight to disk. Discuss any passage with Claude in a side panel, and let Claude change it when you say so.
@@ -112,6 +112,9 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 - The webview loads only files from the plugin, under a Content-Security-Policy with a nonce. It has no network access; Ask Claude runs in the plugin, with the same prompt (`shared/prompt.js`) and backends as the local app.
 - Edits from the webview replace the document text in VS Code (keeping its line endings). Changes made elsewhere (text editor, git, undo there) reload the webview and close open threads, with a notice.
 - Ctrl+S in the webview hands the latest text over first, then saves through VS Code.
+- **Colour themes:** the plugin also adds VS Code colour themes made from the skins, for the whole window (editor, sidebars, tabs, status bar, code). One light theme per skin, named "Modern MD: <skin>", plus **Modern MD: Quiet Dark**, a dark version of Quiet that exists only in VS Code. Chosen in VS Code's own theme picker; they do not change the skin inside the Modern MD Editor tab.
+- The light themes are generated from the skin colours in `static/app.css` when the plugin is built (`vscode/themes.js`), so they follow every skin change. Code colours use only each skin's own colours (ink, accent, button colour, insert and delete colours). Skins that are only two colours (Departure board, Darkroom) give code that is almost one colour, with bold keywords and italic comments.
+- Every theme keeps text, code and line numbers at 4.5:1 contrast or more against their background; colours that fall short are darkened (or lightened in the dark theme) until they pass.
 
 ## Known limits
 - The formatted editor rewrites markdown in its own style (table spacing, task list spacing) once a file is edited. A notice shows about how many lines. Use Markdown mode to avoid it.
@@ -131,3 +134,4 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 9. The executable for each system starts and serves the app.
 10. Open a file in a folder without Git, save it, and see the file change on disk. A save after another program changed the file is refused.
 11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, or a checkout with uncommitted changes is refused.
+12. In VS Code, pick "Modern MD: Quiet" (or another skin's theme) in the colour theme picker and see the window take the skin's colours.

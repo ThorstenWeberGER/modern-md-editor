@@ -42,6 +42,7 @@ jobs:
         run: |
           bash tests/setup_repos.sh
           node vscode/build.js
+          node vscode/test/test_themes.js
           PATH=/tmp/mdtest/bin:$PATH node vscode/test/test_vscode.js
 
   executable:

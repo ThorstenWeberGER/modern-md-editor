@@ -57,6 +57,7 @@ Using VS Code? It opens any markdown file there, on GitHub or not. Install the [
 - **Edit files that are not on GitHub.** Folders without Git appear under "Local folders". Save writes the file on your computer. If another program changed the file in the meantime, the editor stops and tells you, so nothing gets lost.
 - **Save to GitHub in one click.** Write a short note about what you changed and click Save. The editor suggests a separate copy (a branch) for your change, so the main version stays untouched until someone reviews it.
 - **Choose a look.** Seven designs, from calm and quiet to a bold yellow and black.
+- **Give VS Code the same look.** The VS Code plugin also adds the seven designs as VS Code colour themes, plus a dark version of the quiet one. Pick "Modern MD: ..." in VS Code's colour theme list.
 
 ![The editor: projects and files on the left, the document in the middle, a conversation with Claude on the right with a highlighted change and an Undo button](docs/images/editor.png)
 
@@ -112,7 +113,7 @@ python modern-md-editor/md_editor.py ~/path/to/your-repos
 
 The server listens on 127.0.0.1 only. Every request needs the one-time token from the start-up address. It opens only `.md` files that git tracks, or in folders without Git, the `.md` files in that folder (hidden folders, `node_modules` and links are skipped). The Claude CLI runs in an empty temp folder without your hooks, MCP servers or permissions. `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY` from the environment also work.
 
-**VS Code plugin:** download `modern-md-editor.vsix`, then run **Extensions: Install from VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar. VS Code saves the file, and its Source Control view commits and pushes. **Reopen as Text** goes back. Keys go to VS Code's secret storage.
+**VS Code plugin:** download `modern-md-editor.vsix`, then run **Extensions: Install from VSIX...**. Open a markdown file and click **Open in Modern MD Editor** in the editor title bar. VS Code saves the file, and its Source Control view commits and pushes. **Reopen as Text** goes back. Keys go to VS Code's secret storage. The colour themes (**Preferences: Color Theme**, "Modern MD: ...") are generated from the skins in `static/app.css` when the plugin is built (`vscode/themes.js`).
 
 **Build:**
 

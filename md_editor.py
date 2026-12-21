@@ -4,7 +4,7 @@
 Usage: python md_editor.py PARENT_FOLDER [--port 8765] [--no-browser]
 See SPEC.md for scope and rules. Python 3.8+, standard library only.
 """
-__version__ = "0.5.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
+__version__ = "0.6.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
 
 import argparse
 import base64

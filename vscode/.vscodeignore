@@ -2,3 +2,4 @@ build.js
 test/**
 *.vsix
 webview-shim.js
+themes.js
