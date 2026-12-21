@@ -187,6 +187,7 @@ class EditorProvider {
     html = html.replace('<head>', `<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n` +
       `<meta name="mde-init" content="${escapeAttr(JSON.stringify(init))}">`);
     html = html.replace('href="app.css"', `href="${src('app.css')}"`);
+    html = html.replace(/<html(?=[\s>])/, '<html class="vscode"'); // plugin sizes apply from the first paint (webview-shim.js sets it too)
     html = html.replace(/<script src="desktop-shim.js"><\/script>\r?\n?/, '');
     html = html.replace('<script src="editor.js"></script>',
       `<script nonce="${nonce}" src="${src('editor.js')}"></script>\n<script nonce="${nonce}" src="${src('webview-shim.js')}"></script>`);

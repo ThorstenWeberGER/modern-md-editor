@@ -458,5 +458,6 @@ html[data-skin="git"] .git .local-note { color: #c7ccff; }
 :root.vscode[data-skin="riso"] .empty-title { font-size: calc(var(--mde-ui) * 32 / 14); }
 :root.vscode .ProseMirror, :root.vscode #source { font-size: var(--mde-doc); }
 :root.vscode .ProseMirror pre { font-size: calc(var(--mde-doc) * 14 / 17); }
+:root.vscode .ProseMirror .md-html { font-size: calc(var(--mde-doc) * 13 / 17); }
 :root.vscode .ProseMirror table { font-size: calc(var(--mde-doc) * 15 / 17); }
 /* ---- end VS Code text sizes */

@@ -140,21 +140,27 @@ function makeContext() {
   check('outside change shown in the editor', (await page.locator('#editor p').count()) === 1);
 
   // text sizes follow VS Code's CSS variables (VS Code sets them on <html> and updates them live)
+  doc.set('# Guide\r\n\r\nChanged outside.\r\n\r\n```\r\ncode\r\n```\r\n\r\n<div>raw html</div>\r\n');
+  await page.locator('#editor .md-html').waitFor({ timeout: 3000 });
   const sizes = (ui, ed) => page.evaluate(([u, e]) => {
     const r = document.documentElement.style;
     if (u) { r.setProperty('--vscode-font-size', u); r.setProperty('--vscode-editor-font-size', e); }
     const f = (s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize);
     return { vscode: document.documentElement.classList.contains('vscode'), body: f('body'), button: f('#settings-btn'), path: f('#path'),
-      doc: f('.ProseMirror'), h1: f('#editor h1'), source: f('#source') };
+      doc: f('.ProseMirror'), h1: f('#editor h1'), source: f('#source'), pre: f('#editor pre'), html: f('#editor .md-html') };
   }, [ui, ed]);
   const near = (a, b) => Math.abs(a - b) < 0.05;
   let s = await sizes(null, null);
   check('plugin marks the page as VS Code', s.vscode, s);
   s = await sizes('13px', '17px');
   check('interface text uses --vscode-font-size', s.body === 13 && s.button === 13 && near(s.path, 13 * 13 / 14), s);
-  check('document text uses --vscode-editor-font-size', s.doc === 17 && s.h1 === 34 && s.source === 17, s);
+  check('document text uses --vscode-editor-font-size', s.doc === 17 && s.h1 === 34 && s.source === 17 && s.pre === 14 && s.html === 13, s);
   s = await sizes('11px', '20px');
-  check('changing the variables changes the sizes', s.body === 11 && s.button === 11 && near(s.path, 11 * 13 / 14) && s.doc === 20 && s.h1 === 40 && s.source === 20, s);
+  check('changing the variables changes the sizes', s.body === 11 && s.button === 11 && near(s.path, 11 * 13 / 14) && s.doc === 20 && s.h1 === 40 && s.source === 20
+    && near(s.pre, 20 * 14 / 17) && near(s.html, 20 * 13 / 17), s);
+  const skinDoc = await page.evaluate(() => { const h = document.documentElement, old = h.dataset.skin; h.dataset.skin = 'contact';
+    const v = parseFloat(getComputedStyle(document.querySelector('.ProseMirror')).fontSize); if (old) h.dataset.skin = old; else delete h.dataset.skin; return v; });
+  check('a skin with its own document size still follows VS Code', skinDoc === 20, skinDoc);
   await sizes('13px', '14px');
 
   // Ask Claude through the plugin (fake claude CLI on PATH)
