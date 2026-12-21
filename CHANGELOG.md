@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 ## 0.10.0 (2026-12-21)
 
 - **Images show as pictures in the app too:** `![Screenshot](docs/shot.png)` now shows the picture in the Windows app, the local app and browser mode, as it already did in the VS Code plugin. Paths work relative to the file and, with a leading `/`, from the repo or folder root. Any image in the repo shows, committed or not. Python checks every path and sends the picture; images outside the folder, in hidden folders such as `.git`, over 10 MB, and images from the web (the app makes no requests to the internet) keep showing their description.
+- **Marketplace without a token:** a version tag publishes the plugin to the VS Code Marketplace through Trusted Publishing (OIDC). The secret `VSCE_PAT` is no longer used.
 
 ## 0.9.0 (2026-12-21)
 
