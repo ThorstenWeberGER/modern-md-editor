@@ -9,7 +9,7 @@
 
 **Edit markdown files like a normal document, and talk each change through with Claude first.**
 
-Many teams keep handbooks, notes and guides as markdown files, on GitHub or just in a folder. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to.
+Many teams keep handbooks, notes and guides as markdown files, on GitHub or just in a folder. Markdown is plain text with a few symbols for headings and lists, so it is hard to read while you edit it. Modern MD Editor shows these files as a clean document instead. You select a sentence, ask Claude about it in a side panel, and Claude only changes the text when you tell it to. When you are done, Save writes the file on your computer. In a GitHub project you then commit your changes and push them to GitHub from the Source Control panel, as in VS Code.
 
 **Two ways to use it:**
 
@@ -94,7 +94,7 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 - **Ask Claude about any passage.** Select text and click Ask Claude. Claude explains, asks back, or offers options. Say "use B" and it rewrites the passage.
 - **See every change and undo it.** Claude's changes are highlighted, removed words struck out and new words marked. One click undoes them.
 - **Edit files that are not on GitHub.** Folders without Git appear under "Local folders". Save writes the file on your computer. If another program changed the file in the meantime, the editor stops and tells you, so nothing gets lost.
-- **Save to GitHub in one click.** Write a short note about what you changed and click Save. The editor suggests a separate copy (a branch) for your change, so the main version stays untouched until someone reviews it.
+- **Save, then commit and push.** Save (or Ctrl+S) writes the file. The Source Control panel at the bottom left lists your changed files: tick the ones you want, write a short note and click Commit. Push (or Publish for a new branch) uploads them to GitHub. ↑ and ↓ show how many commits wait to go up or come down; Pull brings new ones down when nothing has to be merged. On main, the editor suggests a separate copy (a branch), so the main version stays untouched until someone reviews it.
 - **Choose a look.** Eight designs, from calm and quiet to a bold yellow and black, and one dark design in the colours of VS Code's "2026 Dark" theme.
 - **Give VS Code the same look.** The VS Code plugin also adds the seven light designs as VS Code colour themes, plus a dark version of the quiet one. Pick "Modern MD: ..." in VS Code's colour theme list.
 
@@ -108,7 +108,7 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 - **Claude sees only what you send.** It gets the passage you selected and the file it belongs to, nothing else from your computer.
 - **Claude never edits on its own.** Text changes only when you ask for it, and you can always undo.
 - **Your API key is stored encrypted.** It sits in your computer's own password safe (Windows login protection, Mac Keychain or the Linux keyring), never in a plain file. After saving, nobody can read it back, not even the editor's page.
-- **A save changes one file only.** It never overwrites other people's copies, or a change another program made to a local file.
+- **A save changes one file only.** It never overwrites other people's copies, or a change another program made to the file. A commit takes only the files you ticked; a push never forces and only sends the branch you are on.
 
 ## Settings
 
@@ -129,13 +129,15 @@ Click the gear icon at the top.
 | **Git, GitHub** | Git tracks every version of your files. GitHub stores them online for your team. |
 | **Project (repository)** | One folder of files tracked by Git, for example your team handbook. |
 | **Branch** | A separate copy of the project where you change things without touching the main version. |
-| **Save (commit and push)** | Records your change with a short note and uploads it to GitHub. |
+| **Save** | Writes the file on your computer. |
+| **Commit** | Records the ticked changes with a short note, on your computer. |
+| **Push, Pull** | Push uploads your commits to GitHub; Pull downloads new ones. |
 
 ## Known limits
 
 - **An edited paragraph, list or table may be tidied up.** The parts of a file you do not touch are saved exactly as they were. A paragraph, list or table you change is written in one consistent style (for example a paragraph spread over several lines becomes one line). The Markdown button lets you edit the plain text instead.
-- **It does not download other people's changes.** If a teammate saved a newer version first, saving fails with a message. Update your project in GitHub Desktop, then reload.
-- **A "Connect to GitHub" window may appear.** It comes from Git's login helper (Git Credential Manager), not from the editor, whenever Git needs your GitHub login. In the editor that happens only when you fetch, save or add a project, never at start. In VS Code it comes from VS Code's own automatic fetch; to stop it at start, turn off the VS Code setting **Git: Autofetch**. If a second window stays open after "Authentication Succeeded", close it: you are signed in.
+- **It does not merge.** Pull works when only GitHub has new commits. If you and a teammate both committed, the editor shows "Diverged"; merge in GitHub Desktop or git, then click Fetch.
+- **A "Connect to GitHub" window may appear.** It comes from Git's login helper (Git Credential Manager), not from the editor, whenever Git needs your GitHub login. In the editor that happens only when you fetch, push, pull or add a project, never at start. In VS Code it comes from VS Code's own automatic fetch; to stop it at start, turn off the VS Code setting **Git: Autofetch**. If a second window stays open after "Authentication Succeeded", close it: you are signed in.
 - **Conversations with Claude are not kept.** They disappear when you open another file.
 - **The Windows and Mac versions are tested automatically**, but not yet by hand on each system.
 

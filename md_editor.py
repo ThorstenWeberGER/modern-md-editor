@@ -263,7 +263,8 @@ def api_checkout(d):
         raise ApiError(400, "Not a valid branch name")
     with SAVE_LOCK:
         if git(repo, "status", "--porcelain", "--untracked-files=no").stdout.strip():
-            raise ApiError(400, "This repo has uncommitted changes. Commit or stash them in git first.")
+            raise ApiError(400, "This repo has uncommitted changes. Commit them in Source Control first; "
+                                "switching branches would carry or overwrite them.")
         if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + branch, check=False).returncode == 0:
             git(repo, "checkout", branch, "--")
         elif git(repo, "show-ref", "--verify", "--quiet", "refs/remotes/origin/" + branch, check=False).returncode == 0:
@@ -380,13 +381,13 @@ def file_bytes(old, content):
     return (b"\xef\xbb\xbf" if old.startswith(b"\xef\xbb\xbf") else b"") + text.encode("utf-8")
 
 
-def save_local(full, data, old, version):
-    """Write a file in a local folder. Refuses if another program changed it since it was opened."""
-    if version and hashlib.sha256(old).hexdigest() != version:
+def write_checked(full, data, old, version):
+    """Write a file in place. Refuses if another program changed it since it was opened (version = SHA-256)."""
+    if hashlib.sha256(old).hexdigest() != version:
         raise ApiError(409, "The file was changed by another program since you opened it. "
                             "Copy your text, reopen the file, and apply your change again.")
     if data == old:
-        return {"saved": False, "local": True, "message": "No changes to save"}
+        return {"saved": False, "message": "No changes to save", "version": hashlib.sha256(old).hexdigest()}
     tmp = full.with_name(f".{full.name}.mde-tmp")
     tmp.write_bytes(data)
     try:
@@ -395,54 +396,184 @@ def save_local(full, data, old, version):
     finally:
         if tmp.exists():
             tmp.unlink()
-    return {"saved": True, "local": True, "version": hashlib.sha256(data).hexdigest()}
+    return {"saved": True, "version": hashlib.sha256(data).hexdigest()}
 
 
 def api_save(d):
+    """Save writes the file only, in repos too. Committing and pushing are separate (Source Control)."""
     repo = get_repo(d.get("repo", ""))
     full = resolve_file(repo, d.get("path", ""))
     content = d.get("content")
     if not isinstance(content, str):
         raise ApiError(400, "content missing")
-    if is_local(repo):
-        with SAVE_LOCK:
-            old = full.read_bytes()
-            return save_local(full, file_bytes(old, content), old, d.get("version"))
-    message = (d.get("message") or "").strip() or "Update " + d["path"]
-    new_branch = (d.get("new_branch") or "").strip()
+    version = d.get("version")
+    if not isinstance(version, str) or not version:
+        raise ApiError(400, "version missing: reopen the file, then save again")
+    with SAVE_LOCK:
+        old = full.read_bytes()
+        out = write_checked(full, file_bytes(old, content), old, version)
+    out["local"] = is_local(repo)
+    return out
 
+
+# ---- Source Control: status, commit, sync (Git repos only)
+
+def upstream_of(repo):
+    p = git(repo, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}", check=False)
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def ahead_behind(repo):
+    p = git(repo, "rev-list", "--left-right", "--count", "@{u}...HEAD", check=False)
+    try:
+        behind, ahead = (int(x) for x in p.stdout.split())
+    except ValueError:
+        return 0, 0
+    return ahead, behind
+
+
+def changed_md(repo):
+    """Changed files from git status that are in the app's own file list (tracked .md files)."""
+    listed = set(tracked_md(repo))
+    out = git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=no").stdout.split("\0")
+    changes, i = [], 0
+    while i < len(out):
+        entry = out[i]
+        i += 1
+        if len(entry) < 4:
+            continue
+        code, path = entry[:2], entry[3:]
+        if "R" in code or "C" in code:
+            i += 1  # the old name follows a rename or copy
+        if path in listed:
+            changes.append({"path": path, "state": code.strip()[:1] or "M"})
+    return sorted(changes, key=lambda c: c["path"])
+
+
+def tracking_problem(repo, branch, up):
+    """Why Sync must not push this branch, or None. Sync pushes a branch only to its own name on a remote."""
+    cfg = lambda k: git(repo, "config", "--get", f"branch.{branch}.{k}", check=False).stdout.strip()
+    merge, remote = cfg("merge"), cfg("remote")
+    if not merge:
+        return None  # no upstream: Publish pushes it under its own name
+    if not up:
+        return (f"The branch '{branch}' was deleted on GitHub (for example after its pull request was merged). "
+                "Nothing to sync: switch to another branch, or publish it again in git if you still need it.")
+    if remote == ".":
+        return (f"This branch follows the local branch '{up}', not a branch on GitHub. "
+                "Publish it under its own name in git.")
+    if merge != "refs/heads/" + branch:
+        return (f"This branch follows {up}, not {remote}/{branch}. "
+                "The app pushes a branch only under its own name: publish it under its own name in git.")
+    return None
+
+
+def git_status(repo):
+    branch = current_branch(repo)
+    up = upstream_of(repo) if branch else None
+    ahead, behind = ahead_behind(repo) if up else (0, 0)
+    return {"branch": branch, "upstream": up, "ahead": ahead, "behind": behind,
+            "problem": tracking_problem(repo, branch, up) if branch else None, "changes": changed_md(repo)}
+
+
+def api_status(q):
+    repo = get_git_repo(q.get("repo", [""])[0])
+    # Never read between the steps of a commit or sync, but never wait behind a long push (a sign-in) either.
+    if not SAVE_LOCK.acquire(timeout=2):
+        return {"busy": True}
+    try:
+        return git_status(repo)
+    finally:
+        SAVE_LOCK.release()
+
+
+def api_commit(d):
+    """Commit only the files the user checked, each one a listed file with changes. Never pushes."""
+    repo = get_git_repo(d.get("repo", ""))
+    paths = d.get("paths")
+    if not isinstance(paths, list) or not paths or not all(isinstance(x, str) for x in paths):
+        raise ApiError(400, "Pick at least one file to commit")
+    paths = sorted(set(paths))
+    for rel in paths:
+        try:
+            resolve_file(repo, rel)
+        except ApiError as e:
+            raise ApiError(e.status, f"{rel}: {e.message}")
+    message = (d.get("message") or "").strip() if isinstance(d.get("message"), str) else ""
+    if not message:
+        message = "Update " + paths[0] if len(paths) == 1 else f"Update {len(paths)} files"
+    new_branch = (d.get("new_branch") or "").strip() if isinstance(d.get("new_branch"), str) else ""
     with SAVE_LOCK:
         branch = current_branch(repo)
         if new_branch and new_branch == branch:
             new_branch = ""
         if new_branch:
-            if new_branch.startswith("-") or git(repo, "check-ref-format", "--branch", new_branch, check=False).returncode != 0:
+            if not valid_branch_name(repo, new_branch):
                 raise ApiError(400, "Not a valid branch name")
-            if git(repo, "show-ref", "--verify", "--quiet", "refs/heads/" + new_branch, check=False).returncode == 0:
-                raise ApiError(400, f"Branch '{new_branch}' already exists. Switch to it in git first, or pick a new name.")
+            if any(git(repo, "show-ref", "--verify", "--quiet", ref + new_branch, check=False).returncode == 0
+                   for ref in ("refs/heads/", "refs/remotes/origin/")):
+                raise ApiError(400, f"Branch '{new_branch}' already exists (here or on GitHub). "
+                                    "Switch to it first, or pick a new name.")
         elif branch is None:
-            raise ApiError(400, "Detached HEAD: enter a new branch name to save.")
-
-        old = full.read_bytes()
-        data = file_bytes(old, content)
-        if data == old:
-            return {"committed": False, "message": "No changes to save", "branch": branch}
-
+            raise ApiError(400, "Detached HEAD: enter a new branch name to commit.")
+        changed = {c["path"] for c in changed_md(repo)}
+        missing = [p for p in paths if p not in changed]
+        if missing:
+            raise ApiError(400, "No changes to commit in " + ", ".join(missing) + ". Refresh Source Control.")
         if new_branch:
-            git(repo, "checkout", "-b", new_branch)
+            git(repo, "checkout", "-b", new_branch)  # keeps the changed files as they are
             branch = new_branch
-        full.write_bytes(data)
-        git(repo, "add", "--", d["path"])
-        c = git(repo, "commit", "-m", message, "--", d["path"], check=False)
+        c = git(repo, "commit", "-m", message, "--only", "--", *paths, check=False)
         if c.returncode != 0:
-            raise ApiError(400, f"Commit failed on branch '{branch}'. The file is saved on disk. "
+            where = f"Now on branch '{branch}'" + (" (new)" if new_branch else "")
+            raise ApiError(400, f"Commit failed. {where}; your files are saved on disk, not committed. "
                                 + (c.stderr or c.stdout).strip())
         sha = git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
-        push = git(repo, "push", "-u", "origin", branch, check=False)
-        result = {"committed": True, "sha": sha, "branch": branch, "pushed": push.returncode == 0}
+        return {"committed": True, "sha": sha, "branch": branch, "count": len(paths), "status": git_status(repo)}
+
+
+def api_sync(d):
+    """Bring the current branch level with GitHub: fast-forward pull when behind, then push. Never forces, never
+    merges, only the current branch. A branch without upstream is pushed with -u."""
+    repo = get_git_repo(d.get("repo", ""))
+    with SAVE_LOCK:
+        branch = current_branch(repo)
+        if branch is None:
+            raise ApiError(400, "Detached HEAD: commit on a new branch first.")
+        out = {"branch": branch, "pulled": 0, "pushed": False}
+        up = upstream_of(repo)
+        problem = tracking_problem(repo, branch, up)
+        if problem:
+            raise ApiError(409, problem + " Nothing was pulled or pushed.")
+        if up:
+            f = git(repo, "fetch", check=False, timeout=90)  # the branch's own remote
+            if f.returncode != 0:
+                raise ApiError(400, f"Fetch failed on branch '{branch}'; nothing was pulled or pushed. "
+                                    + (f.stderr or f.stdout).strip())
+            ahead, behind = ahead_behind(repo)
+            if ahead and behind:
+                raise ApiError(409, f"Branch '{branch}' and {up} have both changed ({ahead} new here, {behind} on "
+                                    "GitHub). The app only pulls when nothing has to be merged: merge in git, then "
+                                    "sync again. Nothing was changed.")
+            if behind:
+                m = git(repo, "merge", "--ff-only", "@{u}", check=False)
+                if m.returncode != 0:
+                    raise ApiError(409, f"Could not pull {behind} commit(s) into '{branch}'; nothing was changed. "
+                                        + (m.stderr or m.stdout).strip())
+                out["pulled"] = behind
+            if not ahead:
+                out["status"] = git_status(repo)
+                return out
+            remote = git(repo, "config", "--get", f"branch.{branch}.remote", check=False).stdout.strip()
+            # tracking_problem made sure the upstream is this branch's own name on a real remote
+            push = git(repo, "push", remote, f"refs/heads/{branch}:refs/heads/{branch}", check=False)  # never --force
+        else:
+            push = git(repo, "push", "-u", "origin", branch, check=False)
+        out["pushed"] = push.returncode == 0
         if push.returncode != 0:
-            result["push_error"] = (push.stderr or push.stdout).strip()
-        return result
+            out["push_error"] = (push.stderr or push.stdout).strip()
+        out["status"] = git_status(repo)
+        return out
 
 
 def build_prompt(path, messages, selection, document):
@@ -860,8 +991,9 @@ def api_ask(d):
 
 
 GET_ROUTES = {"/api/repos": api_repos, "/api/files": api_files, "/api/file": api_file, "/api/branches": api_branches,
-              "/api/settings": api_settings, "/api/workspace": api_workspace}
+              "/api/status": api_status, "/api/settings": api_settings, "/api/workspace": api_workspace}
 POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_checkout, "/api/clone": api_clone, "/api/open": api_open,
+               "/api/commit": api_commit, "/api/sync": api_sync,
                "/api/settings": api_settings_save, "/api/settings/test": api_settings_test}
 
 
@@ -895,7 +1027,10 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page went away (reload, closed tab) while the answer was on its way
 
     def _json(self, status, obj):
         self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")

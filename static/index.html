@@ -48,13 +48,12 @@
       <label class="lbl" for="branch">Branch</label>
       <div class="inline">
         <select id="branch" title="Current branch"></select>
-        <button id="fetch" type="button" title="Fetch from GitHub to refresh the branch list" aria-label="Fetch"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg></button>
+        <button id="fetch" type="button" title="Fetch from GitHub: refreshes the branch list and the ↑↓ counts. Changes no files." aria-label="Fetch from GitHub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>Fetch</button>
       </div>
-      <input id="newbranch" type="text" placeholder="New branch (optional)" aria-label="New branch name" autocomplete="off">
-      <input id="message" type="text" placeholder="Commit message" aria-label="Commit message" autocomplete="off">
+      <p id="branch-warn" class="branch-warn" hidden></p>
       </div>
       <p id="local-note" class="local-note" hidden>Local folder without Git. Save writes the file on this computer.</p>
-      <button id="save" type="button" class="accent" disabled>Save and push</button>
+      <button id="save" type="button" class="accent" disabled title="Write the file to disk (Ctrl+S). Commit it in Source Control.">Save</button>
       <p id="status" class="status" role="status"></p>
     </section>
 
@@ -67,6 +66,22 @@
     </div>
     <p id="files-msg" class="files-msg" role="status" hidden></p>
     <ul id="files" role="tree" aria-label="Files"></ul>
+    <section id="sc" class="sc" aria-label="Source Control" hidden>
+      <div class="sc-head">
+        <span class="lbl">Source Control</span>
+        <span id="sc-branch" class="sc-branch"></span>
+        <span id="sc-counts" class="sc-counts"></span>
+        <button id="sc-sync" type="button" hidden></button>
+      </div>
+      <p id="sc-note" class="sc-note" hidden></p>
+      <div id="sc-body" class="sc-body" hidden>
+        <ul id="sc-files" class="sc-files" aria-label="Changed files"></ul>
+        <input id="newbranch" type="text" placeholder="New branch (optional)" aria-label="New branch name" autocomplete="off">
+        <input id="message" type="text" placeholder="Commit message" aria-label="Commit message" autocomplete="off">
+        <button id="sc-commit" type="button" class="accent" title="Commit the checked files. Pushing is a separate step.">Commit</button>
+      </div>
+      <p id="git-status" class="status git-status" role="status" hidden><span id="git-status-text"></span><button id="git-status-x" type="button" title="Dismiss" aria-label="Dismiss message">×</button></p>
+    </section>
   </aside>
 
   <main class="work">
