@@ -16,7 +16,16 @@ tok = url.split("t=")[1]
 BASE = "http://127.0.0.1:8890"
 fails = []
 
+opened = [None]
 def call(path, body=None, token=tok, host=None):
+    """One repo or folder is open at a time: open the one this call is about first."""
+    m = re.search(r"[?&]repo=(\w+)", path); want = m.group(1) if m else (body or {}).get("repo")
+    if want in ("alpha", "beta", "notes", "gamma") and want != opened[0] and token == tok and host is None:
+        s, j = send("/api/open", {"project": want})
+        if s == 200: opened[0] = want
+    return send(path, body, token, host)
+
+def send(path, body=None, token=tok, host=None):
     h = {"X-Token": token} if token else {}
     if body is not None: h["Content-Type"] = "application/json"
     if host: h["Host"] = host
@@ -34,7 +43,19 @@ def check(name, cond, extra=""):
 def git(repo, *a): return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, env=env).stdout.strip()
 
 try:
-    s, j = call("/api/repos"); check("repos and local folders listed", s == 200 and [(r["name"], r["local"]) for r in j] == [("alpha", False), ("beta", False), ("notes", True)] and j[0]["branch"] == "main", j)
+    # a folder with several projects: nothing opens yet, the page lists them to pick one
+    s, j = send("/api/workspace"); check("start: repos and local folders to pick from", s == 200 and j["root"] is None and j["base"] == ROOT and j["canOpen"] is False and [(p["id"], p["local"]) for p in j["projects"]] == [("alpha", False), ("beta", False), ("notes", True)], j)
+    s, j = send("/api/repos"); check("nothing open yet: no repo", s == 200 and j == [], j)
+    s, j = send("/api/files?repo=alpha"); check("nothing open yet: files refused", s == 409, (s, j))
+    for bad in ["../outside", "/etc", ".", "", None, ["alpha"], "gone"]:
+        s, j = send("/api/open", {"project": bad}); check(f"open refused: {bad!r}", s == 404, (s, j))
+    s, j = send("/api/open", {"project": "alpha"}); check("open one repo", s == 200, (s, j)); opened[0] = "alpha"
+    s, j = send("/api/repos"); check("only the open repo is listed", s == 200 and [(r["name"], r["local"], r["branch"]) for r in j] == [("alpha", False, "main")], j)
+    s, j = send("/api/files?repo=beta"); check("a tab that still shows another folder is refused", s == 404 and "no longer open" in j["error"], (s, j))
+    s, j = send("/api/save", {"repo": "beta", "path": "beta.md", "content": "x", "version": "x"}); check("and cannot save there", s == 404 and open(f"{ROOT}/beta/beta.md").read() != "x", (s, j))
+    for back, text in [("red", "#000000"), ("#000", "#000000"), ("#000000", None), ("#000000\n", "#000000")]:
+        s, j = send("/api/title-bar", {"back": back, "text": text}); check(f"title bar: bad colour refused {back!r} {text!r}", s == 400, (s, j))
+    s, j = send("/api/title-bar", {"back": "#f4f3ee", "text": "#3b3a36"}); check("title bar: nothing to do in the browser", s == 200 and j == {}, (s, j))
     s, j = call("/api/files?repo=alpha"); check("only tracked md", j.get("files") == ["README.md", "docs/guide.md", "docs/html.md"], j)
     s, j = call("/api/file?repo=alpha&path=docs/guide.md"); check("crlf normalised to lf", "\r" not in j["content"] and j["content"].startswith("# Guide\n"), j)
     s, j = call("/api/file?repo=alpha&path=README.md"); check("front matter kept in content", j["content"].startswith("---\ntitle: Hello"), j)
@@ -110,7 +131,7 @@ try:
     for bad in ["-x", "bad..name", ""]:
         s, j = call("/api/checkout", {"repo": "alpha", "branch": bad}); check("invalid branch refused: %r" % bad, s == 400, (s, j))
     s, j = call("/api/clone", {"url": "o/gamma"}); check("clone owner/name", s == 200 and j["name"] == "gamma", (s, j))
-    s, j = call("/api/repos"); check("cloned repo discovered", "gamma" in [r["name"] for r in j])
+    s, j = send("/api/repos"); check("cloned repo is now the open one", [r["name"] for r in j] == ["gamma"], j); opened[0] = "gamma"
     s, j = call("/api/files?repo=gamma"); check("cloned repo files", j.get("files") == ["gamma.md"], j)
     s, j = call("/api/clone", {"url": "https://github.com/o/gamma"}); check("clone into existing folder refused", s == 400 and "already exists" in j["error"], (s, j))
     for bad in ["https://evil.example.com/o/x", "/etc/passwd", "-oProxyCommand=x/y", "./x/y", "file:///tmp/x", "o/missing-repo"]:
@@ -148,18 +169,20 @@ try:
                       ([], 400), ("README.md", 400), ([1], 400), (["README.md", "/etc/passwd"], 404)):
         s, j = call("/api/commit", {"repo": "alpha", "paths": bad}); check(f"commit refused: {bad!r}", s == code, (s, j))
     s, j = call("/api/commit", {"repo": "notes", "paths": ["plan.md"]}); check("no commit in a local folder", s == 400, (s, j))
-    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "new_branch": "feature/local"})
-    check("commit: existing branch name refused", s == 400 and "already exists" in j.get("error", ""), (s, j))
-    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "new_branch": "bad name..x"}); check("commit: invalid branch name refused", s == 400, (s, j))
+    for bad, why in (("feature/local", "already exists"), ("main", "already exists"), ("bad name..x", "valid"), ("-x", "valid"), ("", "valid"), (None, "valid"), (["x"], "valid")):
+        s, j = call("/api/new-branch", {"repo": "alpha", "name": bad}); check(f"new branch refused: {bad!r}", s == 400 and why in j.get("error", ""), (s, j))
+    s, j = call("/api/new-branch", {"repo": "notes", "name": "x"}); check("no new branch in a local folder", s == 400, (s, j))
     check("refused commits changed nothing", git(A, "rev-parse", "HEAD") == head0 and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "main")
-    # a commit that fails after the new branch exists says where the user is
+    # a commit that fails says that the files are saved, not committed
     hook = A + "/.git/hooks/pre-commit"; open(hook, "w").write("#!/bin/sh\necho hook says no >&2\nexit 1\n"); os.chmod(hook, 0o755)
-    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "new_branch": "hook/x"})
-    check("failed commit names the branch and says the file is saved, not committed", s == 400 and "Now on branch 'hook/x'" in j.get("error", "")
+    call("/api/new-branch", {"repo": "alpha", "name": "hook/x"}); s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"]})
+    check("failed commit says the file is saved, not committed", s == 400
           and "saved on disk, not committed" in j["error"] and "hook says no" in j["error"], (s, j))
     check("after a failed commit the change is still on disk", b"Edited paragraph." in raw(GUIDE) and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "hook/x")
     os.remove(hook); git(A, "checkout", "-q", "main"); git(A, "branch", "-q", "-D", "hook/x")
-    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "message": "Edit guide", "new_branch": "edit/guide"})
+    dirty = git(A, "status", "--porcelain"); s, j = call("/api/new-branch", {"repo": "alpha", "name": " edit/guide "})
+    check("new branch: switched to it, changed files kept", s == 200 and j == {"branch": "edit/guide"} and git(A, "rev-parse", "HEAD") == head0 and dirty and git(A, "status", "--porcelain") == dirty, (s, j))
+    s, j = call("/api/commit", {"repo": "alpha", "paths": ["docs/guide.md"], "message": "Edit guide"})
     check("commit on a new branch", s == 200 and j.get("committed") and j["branch"] == "edit/guide" and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "edit/guide", (s, j))
     check("commit message used", git(A, "log", "-1", "--format=%s") == "Edit guide")
     check("only the checked file committed", git(A, "show", "--name-only", "--format=", "HEAD") == "docs/guide.md", git(A, "show", "--name-only", "--format=", "HEAD"))
@@ -210,7 +233,7 @@ try:
     call("/api/save", {"repo": "beta", "path": "beta.md", "content": "# Beta\n\nDetached.\n", "version": j["version"]})
     s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"]}); check("detached HEAD: commit needs a new branch", s == 400 and "Detached" in j.get("error", ""), (s, j))
     s, j = call("/api/sync", {"repo": "beta"}); check("detached HEAD: sync refused", s == 400, (s, j))
-    s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"], "new_branch": "from-detached"}); check("detached HEAD: commit on a new branch", s == 200 and j["branch"] == "from-detached", (s, j))
+    call("/api/new-branch", {"repo": "beta", "name": "from-detached"}); s, j = call("/api/commit", {"repo": "beta", "paths": ["beta.md"]}); check("detached HEAD: commit on a new branch", s == 200 and j["branch"] == "from-detached", (s, j))
     # save needs the version it was opened with
     for v in (None, "", 5):
         s, j = call("/api/save", {"repo": "alpha", "path": "README.md", "content": "x", **({} if v is None else {"version": v})})
@@ -246,8 +269,8 @@ try:
     # a new branch name that exists only on GitHub is refused too
     git(other, "push", "-q", "origin", "HEAD:refs/heads/only-remote"); call("/api/branches?repo=alpha&fetch=1")
     edit("alpha", "README.md", "\nNew.\n")
-    s, j = call("/api/commit", {"repo": "alpha", "paths": ["README.md"], "new_branch": "only-remote"})
-    check("commit: name that exists only on GitHub refused", s == 400 and "already exists" in j.get("error", "") and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "gone", (s, j))
+    s, j = call("/api/new-branch", {"repo": "alpha", "name": "only-remote"})
+    check("new branch: name that exists only on GitHub refused", s == 400 and "already exists" in j.get("error", "") and git(A, "rev-parse", "--abbrev-ref", "HEAD") == "gone", (s, j))
     git(A, "checkout", "--", "README.md"); git(A, "checkout", "-q", "main")
 
     # ask: one thread turn via the CLI backend
@@ -305,7 +328,9 @@ try:
     # ssh never waits for a passphrase; the user's own ssh command is kept
     saved = {k: os.environ.pop(k, None) for k in ("GIT_SSH", "GIT_SSH_COMMAND")}
     # desktop window: same calls without HTTP, only for the app's own page
-    m.STATE["root"] = __import__("pathlib").Path(ROOT)
+    from pathlib import Path as P
+    ALPHA = P(ROOT).resolve() / "alpha"
+    m.STATE["root"] = ALPHA
     page = (m.STATIC / "index.html").resolve().as_uri()
     class FakeWindow:
         url = page
@@ -328,7 +353,6 @@ try:
     finally:
         m.SAVE_LOCK.release()
     # start screen: open a folder from a dialog (a stand-in here), clone into a picked folder, recent folders
-    from pathlib import Path as P
     os.environ["MDE_CONFIG_DIR"] = "/tmp/mdtest/config"  # never the user's own settings
     win.url = page
     r = api.request("/api/open", {}); check("open folder: refused without a folder dialog (browser mode)", r["ok"] is False and r["status"] == 400, r)
@@ -348,17 +372,22 @@ try:
     answer["v"] = "/tmp/mdtest/empty"
     r = api.request("/api/open", {}); check("open folder: one without repos or markdown refused", r["ok"] is False and "No Git repos" in r["error"] and m.STATE["root"] is None, r)
     answer["v"] = ROOT
-    r = api.request("/api/open", {}); check("open folder: picked folder opens", r["ok"] and m.STATE["root"] == P(ROOT).resolve() and titles == [P(ROOT).resolve()], r)
-    r = api.request("/api/repos"); check("open folder: its repos listed", r["ok"] and "alpha" in [x["name"] for x in r["data"]], r)
+    r = api.request("/api/open", {}); check("open folder: one with several projects asks which", r["ok"] and r["data"] == {"choose": str(P(ROOT).resolve())} and m.STATE["root"] is None and titles == [], r)
+    r = api.request("/api/workspace"); check("open folder: its projects listed", r["ok"] and "alpha" in [p["id"] for p in r["data"]["projects"]], r)
+    r = api.request("/api/open", {"project": "alpha"}); check("open folder: the picked project opens", r["ok"] and m.STATE["root"] == ALPHA and titles == [ALPHA], r)
+    check("window title names the folder first", m.window_title(ALPHA) == "alpha - Modern MD Editor" and m.window_title() == "Modern MD Editor")
+    bars = []; m.STATE["title_bar"] = lambda *a: bars.append(a)
+    r = api.request("/api/title-bar", {"back": "#f4f3ee", "text": "#3b3a36"}); check("title bar: colours reach the window", r["ok"] and bars == [("#f4f3ee", "#3b3a36")], (r, bars)); m.STATE["title_bar"] = None
+    r = api.request("/api/repos"); check("open folder: only the open one listed", r["ok"] and ["alpha"] == [x["name"] for x in r["data"]], r)
     cfg = json.load(open("/tmp/mdtest/config/config.json"))
-    check("recent: saved in the settings file", cfg.get("recent") == [str(P(ROOT).resolve())], cfg)
+    check("recent: saved in the settings file", cfg.get("recent") == [str(ALPHA)], cfg)
     # clone into a picked folder: that folder opens with the new repo
     os.makedirs("/tmp/mdtest/picked", exist_ok=True)
     saved_git = dict(m.GIT_ENV); m.GIT_ENV.update({k: env[k] for k in env if k.startswith("GIT_CONFIG_")})
     answer["v"] = "/tmp/mdtest/picked"
     r = api.request("/api/clone", {"url": "o/gamma", "pick": True})
-    check("clone with pick: cloned and opened", r["ok"] and r["data"]["name"] == "gamma" and m.STATE["root"] == P("/tmp/mdtest/picked").resolve(), r)
-    check("clone with pick: dialog started at the last folder", picks[-1] == str(P(ROOT).resolve()), picks)
+    check("clone with pick: cloned and opened", r["ok"] and r["data"]["name"] == "gamma" and m.STATE["root"] == P("/tmp/mdtest/picked/gamma").resolve(), r)
+    check("clone with pick: dialog started at the last folder", picks[-1] == str(ALPHA), picks)
     r = api.request("/api/clone", {"url": "o/gamma", "pick": True}); check("clone with pick: existing folder refused", r["ok"] is False and "already exists" in r["error"], r)
     answer["v"] = None
     r = api.request("/api/clone", {"url": "o/gamma", "pick": True}); check("clone with pick: cancel", r["ok"] and r["data"] == {"cancelled": True}, r)
@@ -366,15 +395,15 @@ try:
     check("clone with pick: bad URL refused before the dialog", r["ok"] is False and r["status"] == 400 and len(picks) == n, (r, picks))
     m.GIT_ENV.clear(); m.GIT_ENV.update(saved_git)
     r = api.request("/api/workspace")
-    check("recent: newest first", r["ok"] and r["data"]["recent"] == [str(P("/tmp/mdtest/picked").resolve()), str(P(ROOT).resolve())], r)
-    r = api.request("/api/open", {"recent": str(P(ROOT).resolve())}); check("recent: reopens a folder", r["ok"] and m.STATE["root"] == P(ROOT).resolve(), r)
-    r = api.request("/api/open", {"recent": "/tmp/mdtest/empty"}); check("recent: other folders refused", r["ok"] is False and r["status"] == 404 and m.STATE["root"] == P(ROOT).resolve(), r)
+    check("recent: newest first", r["ok"] and r["data"]["recent"] == [str(P("/tmp/mdtest/picked/gamma").resolve()), str(ALPHA)], r)
+    r = api.request("/api/open", {"recent": str(ALPHA)}); check("recent: reopens a folder", r["ok"] and m.STATE["root"] == ALPHA, r)
+    r = api.request("/api/open", {"recent": "/tmp/mdtest/empty"}); check("recent: other folders refused", r["ok"] is False and r["status"] == 404 and m.STATE["root"] == ALPHA, r)
     r = api.request("/api/open", {"recent": ["x"]}); check("recent: bad value refused", r["ok"] is False, r)
     # start without a folder: the folder opened last opens directly; none opened yet, or now empty: start screen
     m.STATE["root"] = None
-    check("start: last folder reopens", m.open_at_start(None) is None and m.STATE["root"] == P(ROOT).resolve(), m.STATE["root"])
+    check("start: last folder reopens", m.open_at_start(None) is None and m.STATE["root"] == ALPHA, m.STATE["root"])
     m.STATE["root"] = None
-    check("start: a folder given wins", m.open_at_start("/tmp/mdtest/picked") is None and m.STATE["root"] == P("/tmp/mdtest/picked").resolve(), m.STATE["root"])
+    check("start: a folder given wins", m.open_at_start("/tmp/mdtest/picked") is None and m.STATE["root"] == P("/tmp/mdtest/picked/gamma").resolve() and m.load_config()["recent"][0] == str(m.STATE["root"]), m.STATE["root"])
     m.STATE["root"] = None
     cfg = json.load(open("/tmp/mdtest/config/config.json"))
     json.dump({**cfg, "recent": ["/tmp/mdtest/empty"]}, open("/tmp/mdtest/config/config.json", "w"))
@@ -383,7 +412,7 @@ try:
     check("start: first start shows the start screen", m.open_at_start(None) is None and m.STATE["root"] is None)
     json.dump(cfg, open("/tmp/mdtest/config/config.json", "w"))
     m.STATE["pick_folder"] = m.STATE["on_open"] = None
-    m.STATE["root"] = P(ROOT)
+    m.STATE["root"] = ALPHA
     json.dump({"backend": "auto", "folder": ROOT}, open("/tmp/mdtest/config/config.json", "w"))
     check("recent: the one folder saved by 0.7 carries over", m.load_config()["recent"] == [ROOT], m.load_config()["recent"])
     # the claude CLI is found outside PATH too (installed after the app started)

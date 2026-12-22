@@ -95,7 +95,7 @@ VS Code saves the file. To upload your changes to GitHub, use VS Code's Source C
    [Mac](https://github.com/ThorstenWeberGER/modern-md-editor/releases/latest/download/modern-md-editor-macos) ·
    [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/latest/download/modern-md-editor-linux)
 2. **Start it.** On Windows, double-click the file. Windows may warn you the first time, because the file is not yet signed by a known publisher: click "More info", then "Run anyway". On Mac and Linux, see the steps below.
-3. **Pick your folder.** The first time, a start screen lets you open a folder with your documents, or download a project from GitHub. Next time the app opens where you left off.
+3. **Pick your folder.** The first time, a start screen lets you open a folder with your documents, or download a project from GitHub. If the folder holds several projects, pick one; **Change** at the top left switches later. Next time the app opens where you left off.
 4. **Edit.** Pick a file on the left and start writing. Click the gear at the top to connect an AI service.
 
 On Windows the editor opens in a window of its own; on Mac and Linux it opens in your browser. To stop it, close the window (Mac and Linux: the terminal it runs in).
@@ -123,11 +123,12 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 
 ## More it can do
 
-- **Find files fast.** Your files show as folders you can open and close. Type in the filter to narrow the list, or press Ctrl+P to jump to any file by typing part of its name.
+- **Find files fast.** Your files show as folders you can open and close. Type in the filter to narrow the list, or press Ctrl+P to jump to any file in the open folder by typing part of its name.
 - **See your pictures.** Images stored with your documents show in the text, as on GitHub.
 - **Read pages that mix markdown and HTML.** Harmless HTML (web code) shows much as on GitHub: centred pictures, tables, fold-out sections. It stays in the file exactly as it was. Code that could do harm never runs; it shows as plain text in a grey box. The **Markdown** button shows the plain text when you need to change it.
 - **Tick off checklists.** Lists with `[ ]` and `[x]` show boxes you can tick.
 - **Work in any folder.** Folders that are not on GitHub work too: Save simply writes the file.
+- **Make it bigger or smaller.** In the app, press Ctrl and + or -, and Ctrl 0 to go back (Mac: Cmd).
 - **Choose a look.** Eight designs, from calm to a bold yellow and black, plus a dark one. In VS Code you can give the whole window the same look: pick "Modern MD: ..." in VS Code's colour themes.
 
 ![A page that mixes markdown and HTML: a checklist and a table in markdown, then keys, a fold-out section and a table in HTML, and a script shown as plain text](docs/images/html.png)
@@ -136,12 +137,12 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 
 ## Saving to GitHub
 
-You do not need the command line. In the app, Save (or Ctrl+S) writes the file to your computer. Then the **Source Control** panel at the bottom left takes it to GitHub in two steps:
+You do not need the command line. In the app, Save (or Ctrl+S) writes the file to your computer. Then the **Source Control** section at the top left takes it to GitHub in two steps:
 
 1. **Commit:** tick the files you changed, write a short note about what you did, click **Commit**. This records the change on your computer.
 2. **Push:** click **Push** to upload it to GitHub. **Pull** downloads what your teammates uploaded.
 
-If you work on the main version, the editor suggests a separate copy (a branch) first, so a colleague can review your change before it reaches everyone. In VS Code you do the same in VS Code's own Source Control view.
+If you work on the main version, the editor suggests a separate copy (a branch) first: choose **New branch…** in the branch list and type a name. That way a colleague can review your change before it reaches everyone. In VS Code you do the same in VS Code's own Source Control view.
 
 ## Settings
 

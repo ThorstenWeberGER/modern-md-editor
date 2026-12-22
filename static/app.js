@@ -8,7 +8,7 @@
     { id: 'quote', label: 'Quote' }, { id: 'codeblock', label: 'Code block' }, { id: 'table', label: 'Table' }, { id: 'hr', label: 'Divider' },
   ];
 
-  const S = { repo: '', repos: [], local: false, version: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };
+  const S = { repo: '', local: false, version: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };
   const slash = { info: null, items: [], idx: 0, shownKey: '', dismissed: '' };
   let ed = null;
   let dirtyTimer = null;
@@ -38,6 +38,22 @@
     if (!SKINS.some(([k]) => k === id)) id = 'quiet';
     settings.skin = id;
     if (id === 'quiet') delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = id;
+  }
+  // Desktop window: Ctrl + and Ctrl - change the size of everything, Ctrl 0 resets it, like in VS Code. The browser has
+  // its own zoom, and so has VS Code.
+  const ZOOMS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+  let zoom = 1;
+  function setZoom(z) {
+    zoom = ZOOMS.includes(z) ? z : 1;
+    document.documentElement.style.zoom = zoom === 1 ? '' : zoom;
+    document.documentElement.style.setProperty('--zoom', zoom);
+  }
+  // Desktop window on Windows: the title bar takes the colours of the bar under it.
+  function colorTitleBar() {
+    if (!HOST || !HOST.desktop) return;
+    const hex = (c) => '#' + (c.match(/\d+/g) || []).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
+    const bar = document.querySelector('.bar'), path = $('path');
+    HOST.api('/api/title-bar', { back: hex(getComputedStyle(bar).backgroundColor), text: hex(getComputedStyle(path).color) }).catch(() => { /* looks only */ });
   }
   applySkin(pref.get('skin', 'quiet')); // before first paint of the rest of the page
   settings.personal = pref.get('personal', 'on') !== 'off';
@@ -161,14 +177,11 @@
     sel.value = S.branch;
     const risky = !branch || branch === 'main' || branch === 'master';
     sel.className = risky ? 'warn' : '';
-    $('newbranch').placeholder = risky
-      ? (branch ? 'New branch (advised on ' + branch + ')' : 'New branch (needed to commit)')
-      : 'New branch (optional)';
     const w = $('branch-warn');
     w.hidden = !risky;
     w.textContent = !risky ? '' : branch
-      ? 'Commits on ' + branch + ' go straight to the shared branch. Enter a new branch in Source Control to keep them apart.'
-      : 'Detached HEAD: commits need a new branch (Source Control).';
+      ? 'Commits on ' + branch + ' go straight to the shared branch. Choose "New branch…" in the list above to keep them apart.'
+      : 'Detached HEAD: commits need a new branch. Choose "New branch…" in the list above.';
   }
   async function loadBranches(fetchFirst) {
     if (!S.repo) return;
@@ -183,6 +196,7 @@
       };
       const g1 = document.createElement('optgroup'); g1.label = 'Local branches';
       j.local.forEach((n) => add(g1, n));
+      add(sel, NEW_BRANCH, 'New branch…');
       sel.appendChild(g1);
       if (j.remote_only.length) {
         const g2 = document.createElement('optgroup'); g2.label = 'On GitHub, not checked out';
@@ -201,7 +215,34 @@
     gitStatus('Fetching from GitHub…');
     try { await loadBranches(true); await loadStatus(); } finally { $('fetch').disabled = false; }
   }
+  // "New branch…" in the branch list: a name field takes the place of the row until the branch is made or cancelled.
+  const NEW_BRANCH = ' new'; // no branch name can hold a space
+  function askNewBranch(on) {
+    renderBranch(S.branch);
+    $('git-row').hidden = on; $('newbranch-row').hidden = !on;
+    $('newbranch').value = '';
+    if (on) $('newbranch').focus();
+  }
+  async function newBranch() {
+    const name = $('newbranch').value.trim();
+    if (!name || $('newbranch-go').disabled) return;
+    $('newbranch-go').disabled = true;
+    try {
+      const r = await api('/api/new-branch', { repo: S.repo, name }); // the open file and all changes stay as they are
+      askNewBranch(false);
+      await loadBranches(false);
+      SC.status = null;
+      await loadStatus();
+      gitStatus('New branch ' + r.branch + '. Your commits go there from now on.', 'ok');
+      $('branch').focus();
+    } catch (e) {
+      gitStatus(e.message, 'bad');
+    } finally {
+      $('newbranch-go').disabled = false;
+    }
+  }
   async function switchBranch(name) {
+    if (name === NEW_BRANCH) { askNewBranch(true); return; }
     if (name === S.branch) return;
     if (!confirmDiscard()) { renderBranch(S.branch); return; }
     try {
@@ -216,22 +257,6 @@
     } catch (e) {
       renderBranch(S.branch);
       gitStatus(e.message, 'bad');
-    }
-  }
-  async function cloneRepo() {
-    const url = $('clone-url').value.trim();
-    if (!url) return;
-    $('clone-go').disabled = true; setStatus('Cloning…');
-    try {
-      if (!confirmDiscard()) return;
-      const r = await api('/api/clone', { url });
-      $('clone-url').value = ''; $('add-row').hidden = true;
-      await loadRepos(r.name);
-      setStatus('Cloned ' + r.name + '.', 'ok');
-    } catch (e) {
-      setStatus(e.message, 'bad');
-    } finally {
-      $('clone-go').disabled = false;
     }
   }
   function confirmDiscard() {
@@ -281,8 +306,8 @@
   }
 
   // ---- the open folder: its name on top of the sidebar, and where the user left off in it (not in VS Code)
-  const WS = { root: '' };
-  // Each folder or repo load gets a number; a response that arrives after a newer load started is dropped.
+  const WS = { root: '', base: '' };
+  // Each folder load gets a number; a response that arrives after a newer load started is dropped.
   let loadSeq = 0;
   async function loadFolderHead(my) {
     if (EMBEDDED) return;
@@ -293,8 +318,9 @@
     $('folder-row').hidden = !WS.root;
     if (!WS.root) return;
     $('folder-text').textContent = ws.name || WS.root;
-    $('folder-name').title = DESKTOP ? WS.root : WS.root + '\nTo open another folder, start the app again with that folder.';
-    if (!DESKTOP) $('open-folder').title = 'How to open another folder';
+    WS.base = ws.base || '';
+    $('folder-name').title = WS.root;
+    if (!DESKTOP && WS.base) pref.set('project:' + WS.base, (ws.projects.find((p) => p.name === ws.name) || {}).id || '');
   }
   // Windows paths compare without case (like Python's normcase), so C:\Docs and c:\docs share one place.
   const placeKey = () => 'last:' + (/^[a-zA-Z]:|\\/.test(WS.root) ? WS.root.toLowerCase() : WS.root);
@@ -303,7 +329,7 @@
     try { return JSON.parse(pref.get(placeKey(), 'null')); } catch (e) { return null; }
   }
   function rememberPlace(file) {
-    if (WS.root && S.repo) pref.set(placeKey(), JSON.stringify({ repo: S.repo, file: file || '' }));
+    if (WS.root && S.repo) pref.set(placeKey(), JSON.stringify({ file: file || '' }));
   }
   // A message above the file list: "Loading…" while repos and files load, or the error. Empty hides it.
   function filesMsg(text, kind) {
@@ -314,51 +340,28 @@
     p.hidden = !text;
   }
 
-  // ---- repos and files
-  // select: a repo to show (after a clone). Otherwise the repo and file the user had open last time in this folder.
+  // ---- the open repo or folder: always exactly one
   // Errors show in the file list (not thrown), so they appear once.
-  async function loadRepos(select) {
+  async function loadFolder() {
     const my = ++loadSeq;
     filesMsg('Loading…');
     try {
       await loadFolderHead(my);
       if (my !== loadSeq) return;
-      const repos = await api('/api/repos');
+      const [repo] = await api('/api/repos');
       if (my !== loadSeq) return;
-      S.repos = repos;
-      quick.lists.clear(); // lists of a folder opened before never show
-      const has = (n) => !!n && repos.some((r) => r.name === n);
-      fillRepos(repos);
-      if (!repos.length) { filesMsg(''); return; }
-      const last = select ? null : lastPlace();
-      const name = has(select) ? select : last && has(last.repo) ? last.repo : repos[0].name;
-      await selectRepo(name, last && last.repo === name ? last.file : '');
+      if (!repo) { filesMsg(''); return; }
+      await selectRepo(repo.name, (lastPlace() || {}).file);
     } catch (e) {
       if (my === loadSeq) filesMsg(e.message, 'bad');
-    }
-  }
-  function fillRepos(repos) {
-    const sel = $('repo');
-    sel.textContent = '';
-    const both = repos.some((r) => r.local) && repos.some((r) => !r.local);
-    for (const [label, local] of [['Git repos', false], ['Local folders', true]]) {
-      const list = repos.filter((r) => !!r.local === local);
-      if (!list.length) continue;
-      const parent = both ? sel.appendChild(Object.assign(document.createElement('optgroup'), { label })) : sel;
-      for (const r of list) {
-        const o = document.createElement('option');
-        o.value = r.name; o.textContent = r.name;
-        parent.appendChild(o);
-      }
     }
   }
   // file: open it too, if it is still in the repo's file list (restoring the last place; no branch switch).
   async function selectRepo(name, file) {
     const my = ++loadSeq;
     S.repo = name;
-    $('repo').value = name;
     closeFile();
-    gitStatus(''); SC.status = null; SC.unchecked.clear(); SC.seq++; $('sc').hidden = true; // nothing from the last repo
+    gitStatus(''); SC.status = null; SC.unchecked.clear(); SC.seq++; renderSC(); // nothing from the last repo
     S.files = [];
     filesMsg('Loading…');
     let j;
@@ -381,9 +384,15 @@
   // Local folders have no Git: no branch, no commit message, Save writes the file.
   function showLocal(local) {
     S.local = local;
-    $('git-only').hidden = local;
     $('local-note').hidden = !local;
-    if (local) $('sc').hidden = true;
+    $('git-row').hidden = false; $('newbranch-row').hidden = true;
+    $('branch').disabled = $('fetch').disabled = local;
+    if (local) {
+      $('branch').replaceChildren(el('option', '', 'No Git'));
+      $('branch').classList.remove('warn');
+      $('branch-warn').hidden = true;
+    }
+    renderSC();
   }
   // ---- file tree, like VS Code's Explorer. Built here from the file list; open folders kept per repo.
   const tree = { repo: null, open: new Set() };
@@ -498,16 +507,14 @@
   }
 
   // ---- Go to file (Ctrl+P): every repo and local folder of the open folder
-  const quick = { items: [], idx: 0, lists: new Map(), gen: 0, loading: false, back: null };
-  // Lowercased "repo/path" and file name, worked out once per file list (lists are replaced, never changed).
+  const quick = { items: [], idx: 0, back: null };
+  // Lowercased path and file name, worked out once per file list (lists are replaced, never changed).
   const quickIndex = new WeakMap();
-  function quickEntries(repo, files) {
-    let e = quickIndex.get(files);
-    if (!e || e.repo !== repo) {
-      e = { repo, list: files.map((f) => ({ repo, path: f, full: (repo + '/' + f).toLowerCase(), name: f.slice(f.lastIndexOf('/') + 1).toLowerCase(), len: (repo + f).length })) };
-      quickIndex.set(files, e);
+  function quickEntries(files) {
+    if (!quickIndex.has(files)) {
+      quickIndex.set(files, files.map((f) => ({ path: f, full: f.toLowerCase(), name: f.slice(f.lastIndexOf('/') + 1).toLowerCase() })));
     }
-    return e.list;
+    return quickIndex.get(files);
   }
   function quickScore(words, letters, it) {
     if (!words.length) return 1;
@@ -521,14 +528,11 @@
     const q = $('quick-input').value.trim().toLowerCase();
     const words = q.split(/\s+/).filter(Boolean), letters = words.join('');
     const all = [];
-    for (const r of S.repos) {
-      const files = r.name === S.repo ? S.files : quick.lists.get(r.name) || [];
-      for (const it of quickEntries(r.name, files)) {
-        const score = quickScore(words, letters, it);
-        if (score) all.push({ it, score, cur: it.repo === S.repo ? 1 : 0 });
-      }
+    for (const it of quickEntries(S.files)) {
+      const score = quickScore(words, letters, it);
+      if (score) all.push({ it, score });
     }
-    all.sort((a, b) => b.score - a.score || b.cur - a.cur || a.it.len - b.it.len || byName(a.it.full, b.it.full));
+    all.sort((a, b) => b.score - a.score || a.it.path.length - b.it.path.length || byName(a.it.full, b.it.full));
     quick.items = all.slice(0, 50).map((x) => x.it);
     quick.idx = Math.min(quick.idx, Math.max(0, quick.items.length - 1));
     const ul = $('quick-list');
@@ -538,13 +542,13 @@
       li.id = 'quick-' + n;
       li.setAttribute('role', 'option');
       const i = it.path.lastIndexOf('/');
-      li.append(el('span', 'name', it.path.slice(i + 1)), el('span', 'dir', it.repo + '/' + it.path.slice(0, i + 1)));
-      li.title = it.repo + '/' + it.path;
+      li.append(el('span', 'name', it.path.slice(i + 1)), el('span', 'dir', it.path.slice(0, i + 1)));
+      li.title = it.path;
       li.onmousedown = (e) => { e.preventDefault(); pickQuick(it); };
       ul.appendChild(li);
     });
     $('quick-input').setAttribute('aria-expanded', String(quick.items.length > 0));
-    $('quick-note').textContent = quick.loading ? 'Loading the other repos…' : !quick.items.length ? 'No matching file.' : all.length > quick.items.length ? (all.length - quick.items.length) + ' more: type more to narrow.' : '';
+    $('quick-note').textContent = !quick.items.length ? 'No matching file.' : all.length > quick.items.length ? (all.length - quick.items.length) + ' more: type more to narrow.' : '';
     markQuick();
   }
   // Arrow keys only move the highlight.
@@ -555,23 +559,14 @@
     const on = $('quick-list').querySelector('li.on');
     if (on) on.scrollIntoView({ block: 'nearest' });
   }
-  async function openQuick() {
-    if (EMBEDDED || !S.repos.length || !$('welcome').hidden) return; // not over the start screen
+  function openQuick() {
+    if (EMBEDDED || !S.repo || !$('welcome').hidden) return; // not over the start screen
     if (!$('quick').hidden) { $('quick-input').focus(); $('quick-input').select(); return; } // already open: keep the text
     quick.back = document.activeElement;
     $('quick').hidden = false;
     $('quick-input').value = ''; quick.idx = 0;
     $('quick-input').focus();
-    const gen = ++quick.gen;
-    const others = S.repos.filter((r) => r.name !== S.repo);
-    quick.loading = others.length > 0;
     renderQuick();
-    await Promise.all(others.map(async (r) => {
-      try { quick.lists.set(r.name, (await api('/api/files?repo=' + encodeURIComponent(r.name))).files); } catch (e) { /* skip that repo */ }
-    }));
-    if (gen !== quick.gen) return;
-    quick.loading = false;
-    if (!$('quick').hidden) renderQuick();
   }
   function quickRefocus() {
     if (quick.back && quick.back.isConnected && quick.back.focus) quick.back.focus();
@@ -579,15 +574,10 @@
   function closeQuick(refocus) {
     if ($('quick').hidden) return;
     $('quick').hidden = true;
-    quick.gen++;
     if (refocus) quickRefocus();
   }
   async function pickQuick(it) {
     closeQuick(false);
-    if (it.repo !== S.repo) {
-      if (!confirmDiscard()) { quickRefocus(); return; } // Cancel: stay where you were
-      try { await selectRepo(it.repo); } catch (e) { setStatus(e.message, 'bad'); return; }
-    }
     await openFile(it.path);
     if (S.path !== it.path) quickRefocus(); // cancelled or failed
   }
@@ -688,12 +678,12 @@
     el.hidden = !msg;
   }
   async function loadStatus() {
-    if (EMBEDDED || S.local || !S.repo) { $('sc').hidden = true; return; }
+    if (EMBEDDED || S.local || !S.repo) { renderSC(); return; }
     const repo = S.repo, seq = ++SC.seq;
     try {
       const st = await api('/api/status?repo=' + encodeURIComponent(repo));
       if (repo !== S.repo || seq !== SC.seq || st.busy) return; // busy: a push is running, keep what is shown
-      if (SC.status && JSON.stringify(st) === JSON.stringify(SC.status) && !$('sc').hidden) return;
+      if (SC.status && JSON.stringify(st) === JSON.stringify(SC.status)) return;
       SC.status = st;
     } catch (e) { gitStatus(e.message, 'bad'); return; }
     renderSC();
@@ -708,11 +698,16 @@
   }
   function renderSC() {
     const st = SC.status;
-    if (!st || S.local || EMBEDDED) { $('sc').hidden = true; return; }
-    $('sc').hidden = false;
+    if (EMBEDDED) return;
+    const sync = $('sc-sync');
+    if (!st || S.local) { // nothing known yet, or no Git: the buttons stay in place, greyed out
+      $('sc').hidden = true; $('sc-counts').textContent = '';
+      sync.textContent = 'Push'; sync.disabled = true; sync.classList.remove('accent');
+      sync.title = S.local ? 'This folder has no Git' : '';
+      return;
+    }
     const paths = st.changes.map((c) => c.path);
     for (const p of [...SC.unchecked]) if (!paths.includes(p)) SC.unchecked.delete(p);
-    $('sc-branch').textContent = st.branch || '(detached HEAD)';
     const counts = $('sc-counts');
     if (!st.branch) { counts.textContent = ''; counts.title = ''; }
     else if (!st.upstream && st.problem) { counts.textContent = 'deleted on GitHub'; counts.title = st.problem; }
@@ -723,15 +718,15 @@
       counts.title = st.ahead + ' commit(s) to push, ' + st.behind + ' to pull (' + st.upstream + ', as of the last fetch).';
     }
     const act = syncAction(st);
-    const sync = $('sc-sync');
-    sync.hidden = !act;
-    if (act) { sync.textContent = act.label; sync.title = act.title; }
-    sync.disabled = SC.busy || !!(act && act.off);
+    sync.textContent = act ? act.label : 'Push';
+    sync.title = act ? act.title : 'Nothing to push or pull (as of the last fetch).';
+    sync.disabled = SC.busy || !act || !!act.off;
+    sync.classList.toggle('accent', !!act && !act.off);
     const note = $('sc-note');
     note.textContent = st.problem || (act && act.off
       ? 'Your branch and GitHub\'s both have new commits. Merge them in git, then Fetch here.' : '');
     note.hidden = !note.textContent;
-    $('sc').classList.toggle('collapsed', !paths.length && !act && !st.problem);
+    $('sc').hidden = !paths.length && !note.textContent;
     $('sc-body').hidden = !paths.length;
     const ul = $('sc-files');
     ul.textContent = '';
@@ -779,15 +774,13 @@
     if (!paths.length) return;
     scBusy(true); gitStatus('Committing…');
     try {
-      const r = await api('/api/commit', { repo: S.repo, paths, message: $('message').value, new_branch: $('newbranch').value });
-      $('message').value = ''; $('newbranch').value = '';
+      const r = await api('/api/commit', { repo: S.repo, paths, message: $('message').value });
+      $('message').value = '';
       SC.seq++; SC.status = r.status; SC.unchecked.clear();
-      if (r.branch !== S.branch) await loadBranches(false);
       const next = r.status.upstream ? 'Push when you are ready.' : 'Publish the branch to put it on GitHub.';
       gitStatus('Committed ' + r.sha + ' on ' + r.branch + ' (' + r.count + ' file' + (r.count > 1 ? 's' : '') + '). ' + next, 'ok');
     } catch (e) {
       gitStatus(e.message, 'bad');
-      await loadBranches(false); // a failed commit may have left a new branch checked out
       SC.status = null;
       await loadStatus();
     } finally {
@@ -853,12 +846,12 @@
     const act = ed.active();
     b.querySelectorAll('[data-cmd]').forEach((btn) => btn.classList.toggle('on', !!act[{ bullet: 'bulletList', ordered: 'orderedList', quote: 'blockquote' }[btn.dataset.cmd] || btn.dataset.cmd]));
     $('b-link').classList.toggle('on', !!act.link);
-    const w = b.offsetWidth, h = b.offsetHeight;
+    const w = b.offsetWidth * zoom, h = b.offsetHeight * zoom; // positions are screen pixels; what we set gets zoomed
     let top = menuAt ? menuAt.y + 8 : sel.rect.top - h - 8;
     if (top < 8) top = sel.rect.bottom + 8;
     top = Math.max(8, Math.min(top, innerHeight - h - 8));
     const mid = menuAt ? menuAt.x + w / 2 : (sel.rect.left + sel.rect.right) / 2;
-    b.style.top = top + 'px'; b.style.left = Math.max(8, Math.min(mid - w / 2, innerWidth - w - 8)) + 'px';
+    b.style.top = top / zoom + 'px'; b.style.left = Math.max(8, Math.min(mid - w / 2, innerWidth - w - 8)) / zoom + 'px';
   }
   function bubbleRow(name) { for (const n of ['main', 'link', 'image']) $('bubble-' + n).hidden = n !== name; }
   function showLinkRow(on) {
@@ -982,8 +975,8 @@
     const el = $('slash');
     el.hidden = false;
     const top = info.rect.bottom + 6;
-    el.style.top = Math.min(top, innerHeight - el.offsetHeight - 8) + 'px';
-    el.style.left = Math.max(8, Math.min(info.rect.left, innerWidth - el.offsetWidth - 8)) + 'px';
+    el.style.top = Math.min(top, innerHeight - el.offsetHeight * zoom - 8) / zoom + 'px';
+    el.style.left = Math.max(8, Math.min(info.rect.left, innerWidth - el.offsetWidth * zoom - 8)) / zoom + 'px';
   }
   function runSlash(item) {
     const info = slash.info;
@@ -1301,7 +1294,7 @@
     SKINS.forEach(([id, name]) => {
       const lab = el('label', 'skin-opt');
       const r = el('input'); r.type = 'radio'; r.name = 'skin'; r.value = id; r.checked = settings.skin === id;
-      r.onchange = () => { applySkin(id); pref.set('skin', id); };
+      r.onchange = () => { applySkin(id); pref.set('skin', id); colorTitleBar(); };
       const sw = el('span', 'sw'); sw.dataset.s = id; sw.setAttribute('aria-hidden', 'true');
       sw.append(el('i'), el('i'), el('i'));
       lab.append(r, sw, el('span', 'name', name));
@@ -1319,9 +1312,10 @@
     document.addEventListener('mousedown', (e) => { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) show(false); });
   }
 
-  // ---- start screen (desktop window only): open a folder, clone into a picked folder, recent folders
+  // ---- start screen: pick a project of the folder given, open a folder, clone, recent folders. In browser mode only
+  // the projects of the folder given at start, and a clone into that folder.
   const DESKTOP = !!(HOST && HOST.desktop);
-  const W = { name: null, busy: false };
+  const W = { busy: false };
   function wStatus(msg, kind) {
     const p = $('w-status');
     p.textContent = msg || '';
@@ -1329,23 +1323,28 @@
   }
   async function showWelcome(msg) {
     const ws = await api('/api/workspace');
-    W.name = ws.name;
-    const ul = $('w-recent');
-    ul.textContent = '';
-    for (const f of ws.recent) {
+    const row = (ul, name, note, title, body) => {
       const b = el('button');
-      b.type = 'button'; b.title = f;
-      b.append(el('span', '', f.split(/[\\/]/).filter(Boolean).pop() || f), el('span', 'w-path', f));
-      b.onclick = () => openFolder({ recent: f });
+      b.type = 'button'; b.title = title;
+      b.append(el('span', '', name), el('span', 'w-path', note));
+      b.onclick = () => openFolder(body);
       ul.appendChild(el('li')).appendChild(b);
-    }
+    };
+    const last = (f) => f.split(/[\\/]/).filter(Boolean).pop() || f;
+    $('w-recent').textContent = ''; $('w-projects').textContent = '';
+    for (const f of ws.recent) row($('w-recent'), last(f), f, f, { recent: f });
+    for (const p of ws.projects) row($('w-projects'), p.name, p.id === '.' ? 'files directly in this folder' : p.local ? 'folder' : 'Git repo', p.name, { project: p.id });
+    $('w-projects-sec').hidden = !ws.projects.length;
+    if (ws.base) $('w-projects-head').textContent = 'Pick one to open from ' + last(ws.base);
+    $('w-open').hidden = !DESKTOP;
+    if (!DESKTOP) $('w-clone-hint').textContent = 'From GitHub into ' + last(ws.base);
     $('w-recent-sec').hidden = !ws.recent.length;
     $('w-back').hidden = !ws.root;
     $('w-back').textContent = ws.root ? 'Back to ' + ws.name : '';
     $('w-clone-row').hidden = true;
     wStatus(msg || '', msg ? 'bad' : '');
     $('welcome').hidden = false;
-    $('w-open').focus();
+    ($('w-projects').querySelector('button') || $('w-open')).focus();
   }
   function hideWelcome() { $('welcome').hidden = true; }
   // One call to Python at a time; the start screen is locked only while it waits (the folder loads afterwards).
@@ -1364,21 +1363,21 @@
     }
   }
   async function openFolder(body) {
-    const r = await wBusy(body.recent ? 'Opening…' : 'Choose a folder in the dialog…', () => api('/api/open', body));
-    if (r) await enterFolder();
+    const r = await wBusy(body.recent || body.project ? 'Opening…' : 'Choose a folder in the dialog…', () => api('/api/open', body));
+    if (r && r.choose) await showWelcome(); else if (r) await enterFolder();
   }
   async function cloneToFolder() {
     const url = $('w-clone-url').value.trim();
     if (!url) { $('w-clone-url').focus(); return; }
-    const r = await wBusy('Choose where the clone goes, then wait for git…', () => api('/api/clone', { url, pick: true }));
+    const r = await wBusy(DESKTOP ? 'Choose where the clone goes, then wait for git…' : 'Cloning…', () => api('/api/clone', DESKTOP ? { url, pick: true } : { url }));
     if (!r) return;
     $('w-clone-url').value = '';
-    await enterFolder(r.name);
+    await enterFolder();
     setStatus('Cloned ' + r.name + '.', 'ok');
   }
-  async function enterFolder(select) {
+  async function enterFolder() {
     hideWelcome();
-    try { await loadRepos(select); } catch (e) { setStatus(e.message, 'bad'); }
+    try { await loadFolder(); } catch (e) { setStatus(e.message, 'bad'); }
   }
 
   // ---- wire up
@@ -1393,10 +1392,6 @@
       imageUrl: HOST && HOST.imageUrl ? HOST.imageUrl : serverImageUrl, // the plugin loads images itself
     });
     $('source').addEventListener('input', () => { shiftMdAnchors(); scheduleDirty(); });
-    $('repo').onchange = async (e) => {
-      if (!confirmDiscard()) { e.target.value = S.repo; return; }
-      try { await selectRepo(e.target.value); } catch (err) { setStatus(err.message, 'bad'); }
-    };
     $('filter').oninput = () => renderFiles();
     $('files').onclick = (e) => { const li = e.target.closest('#files li'); if (li) onFileRow(li); };
     $('files').onkeydown = onFilesKey;
@@ -1407,14 +1402,14 @@
     document.addEventListener('mousedown', (e) => { if (!$('quick').hidden && !$('quick').contains(e.target)) closeQuick(false); });
     $('branch').onchange = (e) => switchBranch(e.target.value);
     $('fetch').onclick = fetchRemote;
+    $('newbranch-go').onclick = newBranch;
+    $('newbranch-x').onclick = () => askNewBranch(false);
+    $('newbranch').onkeydown = (e) => { if (e.key === 'Enter') newBranch(); if (e.key === 'Escape') { askNewBranch(false); $('branch').focus(); } };
     $('sc-commit').onclick = commit;
     $('sc-sync').onclick = sync;
     $('message').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') commit(); });
     $('git-status-x').onclick = () => gitStatus('');
     addEventListener('focus', () => { if (!SC.busy && SC.status) loadStatus(); }); // files may have changed in another program
-    $('add-repo').onclick = () => { const r = $('add-row'); r.hidden = !r.hidden; if (!r.hidden) $('clone-url').focus(); };
-    $('clone-go').onclick = cloneRepo;
-    $('clone-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') cloneRepo(); });
     $('mode-fmt').onclick = toFormattedMode;
     $('mode-md').onclick = toMarkdownMode;
     $('save').onclick = save;
@@ -1448,29 +1443,51 @@
       // Go to file. Not in VS Code: there Ctrl+P is VS Code's own.
       if (!EMBEDDED && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyP') { e.preventDefault(); openQuick(); }
     });
+    if (DESKTOP) {
+      setZoom(+pref.get('zoom', '1'));
+      colorTitleBar();
+      addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+        const step = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === '_' ? -1 : e.key === '0' ? 0 : null;
+        if (step === null) return;
+        e.preventDefault();
+        setZoom(step ? ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + step))] : 1);
+        pref.set('zoom', String(zoom));
+        setStatus('Zoom ' + Math.round(zoom * 100) + ' %');
+        updateBubble();
+      });
+    }
     addEventListener('resize', updateBubble);
     addEventListener('beforeunload', (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
     renderState();
     if (EMBEDDED) HOST.reload = reloadFromHost;
-    if (DESKTOP) {
-      $('open-folder').onclick = () => { if (confirmDiscard()) showWelcome().catch((e) => setStatus(e.message, 'bad')); };
-      $('w-open').onclick = () => openFolder({});
-      $('w-clone').onclick = () => { const r = $('w-clone-row'); r.hidden = !r.hidden; if (!r.hidden) $('w-clone-url').focus(); };
-      $('w-clone-go').onclick = cloneToFolder;
-      $('w-clone-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') cloneToFolder(); });
-      $('w-back').onclick = hideWelcome;
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('welcome').hidden && !$('w-back').hidden && !W.busy) hideWelcome(); });
-      // A folder given at start is already open; otherwise (or if it held nothing) the start screen shows.
-      api('/api/workspace')
-        .then((ws) => (ws.root ? loadRepos() : showWelcome(new URLSearchParams(location.search).get('msg') || '')))
-        .catch((e) => setStatus(e.message, 'bad'));
+    if (EMBEDDED) {
+      loadFolder().then(() => { if (HOST.file) return openFile(HOST.file); }).catch((e) => setStatus(e.message, 'bad'));
       return;
     }
-    // Browser mode: the server serves one folder for its whole run, so another folder means starting it again.
-    $('open-folder').onclick = () => setStatus('This tab shows ' + WS.root + '. To open another folder, stop the app and start it again with that folder as its first argument.');
-    loadRepos()
-      .then(() => { if (EMBEDDED && HOST.file) return openFile(HOST.file); })
-      .catch((e) => setStatus(e.message, 'bad'));
+    $('open-folder').onclick = () => {
+      if (!DESKTOP && !WS.base) { setStatus('This tab shows ' + WS.root + '. To open another folder, stop the app and start it again with that folder as its first argument.'); return; }
+      if (confirmDiscard()) showWelcome().catch((e) => setStatus(e.message, 'bad'));
+    };
+    $('w-open').onclick = () => openFolder({});
+    $('w-clone').onclick = () => { const r = $('w-clone-row'); r.hidden = !r.hidden; if (!r.hidden) $('w-clone-url').focus(); };
+    $('w-clone-go').onclick = cloneToFolder;
+    $('w-clone-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') cloneToFolder(); });
+    $('w-back').onclick = hideWelcome;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('welcome').hidden && !$('w-back').hidden && !W.busy) hideWelcome(); });
+    start().catch((e) => setStatus(e.message, 'bad'));
+  }
+  // Something is open already, or the project opened last in this folder opens (browser mode); else the start screen.
+  async function start() {
+    let ws = null;
+    try { ws = await api('/api/workspace'); } catch (e) { /* the hosted preview has no folder */ }
+    if (!ws || ws.root) return loadFolder();
+    const last = !DESKTOP && pref.get('project:' + ws.base, '');
+    if (last && ws.projects.some((p) => p.id === last)) {
+      await api('/api/open', { project: last });
+      return loadFolder();
+    }
+    return showWelcome(new URLSearchParams(location.search).get('msg') || '');
   }
   init();
 })();

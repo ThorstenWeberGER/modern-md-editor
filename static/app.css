@@ -33,12 +33,12 @@
  
   --focus: #8f8c83;
   --ins: #e4efe1; --ins-ink: #2d5a34; --del: #f6e4e0; --del-ink: #8c3a2f;
-  --ui: "Schibsted Grotesk", system-ui, "Segoe UI", sans-serif;
+  --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, "Schibsted Grotesk", sans-serif; /* the system's own interface font */
   --doc: "Literata", Georgia, "Times New Roman", serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --head: var(--doc);     /* brand, panel title, document headings */
   --head-weight: 600; --head-case: none; --head-track: -.01em; --head-stretch: 100%;
-  --r: 8px;
+  --r: 8px; --rc: 4px;    /* corners: panels, controls */
   --shadow-pop: 0 10px 28px -10px rgba(40, 36, 28, .22), 0 1px 3px rgba(40, 36, 28, .08);
   color-scheme: light;
   accent-color: var(--btn);
@@ -46,17 +46,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--ground); color: var(--ink); font: 14px/1.45 var(--ui); -webkit-font-smoothing: antialiased; }
+body { background: var(--ground); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; }
 ::selection { background: var(--tint); }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line-strong);
-  background: var(--panel); border-radius: var(--r); cursor: pointer; font-weight: 500; transition: background .15s, border-color .15s; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 3px 12px; border: 1px solid var(--line);
+  background: var(--panel); border-radius: var(--rc); cursor: pointer; font-weight: 400; transition: background .15s, border-color .15s; }
 button:hover:not(:disabled) { background: var(--hover); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button.accent { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
 button.accent:hover:not(:disabled) { background: var(--btn-hi); border-color: var(--btn-hi); }
-input[type=text], input[type=search], select, textarea { border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--panel);
-  padding: 7px 10px; width: 100%; transition: border-color .15s; }
+input[type=text], input[type=search], select, textarea { border: 1px solid var(--line-strong); border-radius: var(--rc); background: var(--panel);
+  min-height: 28px; padding: 4px 8px; width: 100%; transition: border-color .15s; }
 input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 :focus-visible, input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
 .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -79,24 +79,25 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .w-recent button { width: 100%; justify-content: flex-start; gap: 10px; padding: 6px 8px; border-color: transparent; background: transparent; text-align: left; }
 .w-recent .w-path { color: var(--ink-soft); font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .w-back { align-self: flex-start; margin-top: 14px; }
-.brand-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 /* The open folder, like VS Code's Explorer title: name (full path as tooltip) and the button to switch */
-.folder-row { display: flex; align-items: center; gap: 6px; margin: -4px 0 4px; }
+.folder-row { display: flex; align-items: center; gap: 6px; }
 .folder-name { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-weight: 600; color: var(--ink); }
 .folder-name .ico { flex: none; }
 #folder-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-row #open-folder { flex: none; padding: 3px 9px; font-size: 12.5px; }
-.files-msg { margin: 0; padding: 4px 22px 8px; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.folder-row #open-folder { flex: none; min-height: 24px; padding: 1px 9px; font-size: 12px; }
+.files-msg { margin: 0; padding: 4px 16px 8px; font-size: 13px; color: var(--ink-soft); overflow-wrap: anywhere; }
 .files-msg.bad { color: var(--err); }
 
 /* ---- Left sidebar */
-.side { width: 290px; flex: none; display: flex; flex-direction: column; background: var(--rail); border-right: 1px solid var(--line); min-height: 0; }
-.git { display: flex; flex-direction: column; gap: 8px; padding: 18px 16px 16px; border-bottom: 1px solid var(--line); }
+.side { width: 290px; flex: none; display: flex; flex-direction: column; background: var(--rail); min-height: 0; }
+.git { display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 12px 16px; max-height: 65%; overflow-y: auto; border-bottom: 1px solid var(--line); }
 .brand { display: block; font: var(--head-weight) 19px/1.15 var(--head); letter-spacing: var(--head-track); text-transform: var(--head-case); font-stretch: var(--head-stretch); margin-bottom: 10px; color: var(--ink); }
+.side .brand { margin: 0 0 6px; }
+html:not([data-skin]) .claude-head strong, html:not([data-skin]) .settings h2 { font: 600 14px/1.4 var(--ui); letter-spacing: 0; }
+html:not([data-skin]) .side .brand, html[data-skin="git"] .side .brand, html[data-skin="dark2026"] .side .brand { font: 600 13px/1.4 var(--ui); letter-spacing: 0; }
 .lbl { font-size: 12.5px; font-weight: 500; color: var(--ink-soft); }
-.git .lbl { margin-top: 4px; }
-.git #newbranch { margin-top: 8px; }
-.git #save { margin-top: 2px; padding: 9px 14px; background: var(--btn); color: var(--btn-ink); border-color: var(--btn); font-weight: 600; }
+.side .lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; } /* like VS Code's section titles */
+.git #save { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
 .git #save:hover:not(:disabled) { background: var(--btn-hi); }
 #branch.warn { border-color: var(--warn); background: var(--warn-bg); }
 .status { margin: 0; overflow-wrap: anywhere; min-height: 1.4em; font-size: 13px; color: var(--ink-soft); }
@@ -107,25 +108,27 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .inline select, .inline input { flex: 1; min-width: 0; }
 .inline button { flex: none; }
 
-.files-head { display: flex; flex-direction: column; gap: 8px; padding: 14px 12px 8px; }
-.files-head .lbl { padding: 0 4px; }
-#files { list-style: none; margin: 0; padding: 0 10px 16px; overflow: auto; flex: 1; min-height: 60px; }
-#files li { display: flex; align-items: center; gap: 4px; padding: 4px 10px 4px calc(10px + var(--lvl, 0) * 14px); border-radius: 6px; cursor: pointer; color: var(--ink-2); min-width: 0; }
+.files-head { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 6px 16px; }
+.files-title { display: flex; align-items: center; justify-content: space-between; }
+#files { list-style: none; margin: 0; padding: 0 0 16px; overflow: auto; flex: 1; min-height: 60px; }
+#files li { display: flex; align-items: center; gap: 2px; min-height: 22px; padding: 0 12px 0 calc(8px + var(--lvl, 0) * 10px); line-height: 22px; cursor: pointer; color: var(--ink-2); min-width: 0; }
 #files li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-#files li.file { padding-left: calc(30px + var(--lvl, 0) * 14px); }
-#files.flat li.file { padding-left: 10px; flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+#files li.file { padding-left: calc(26px + var(--lvl, 0) * 10px); }
+#files.flat li.file { padding-left: 16px; flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
 #files li:hover { background: var(--hover); }
-#files li.on { background: var(--tint); color: var(--ink); font-weight: 600; }
+#files li.on { background: var(--tint); color: var(--ink); }
 #files .dir { color: var(--ink-soft); font-size: 12.5px; font-weight: 400; overflow-wrap: anywhere; }
 #files .chev { width: 16px; height: 16px; color: var(--ink-soft); transition: transform .12s; }
 #files li[aria-expanded="true"] .chev { transform: rotate(90deg); }
 #files li:focus-visible { outline-offset: -2px; }
-#quick-btn { padding: 6px 8px; color: var(--ink-soft); }
+/* Icon buttons without a frame, like in VS Code and Windows 11 */
+#quick-btn { min-height: 22px; padding: 0 4px; color: var(--ink-soft); }
+#quick-btn, #settings-btn { border-color: transparent; background: transparent; }
 
 /* ---- Go to file (Ctrl+P) */
-.quick { position: fixed; z-index: 45; top: 64px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: var(--panel);
+.quick { position: fixed; z-index: 45; top: 64px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw / var(--zoom, 1) - 32px)); background: var(--panel);
   border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 6px; }
-.quick-list { list-style: none; margin: 0; padding: 0; max-height: min(420px, 60vh); overflow: auto; }
+.quick-list { list-style: none; margin: 0; padding: 0; max-height: min(420px, calc(60vh / var(--zoom, 1))); overflow: auto; }
 .quick-list li { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border-radius: 6px; cursor: pointer; min-width: 0; }
 .quick-list li:hover { background: var(--hover); }
 .quick-list li.on { background: var(--tint); }
@@ -136,21 +139,23 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 
 /* ---- Work area */
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.bar { display: flex; align-items: center; gap: 12px; padding: 9px 20px; background: var(--ground); border-bottom: 1px solid var(--line); }
-.path { font: 13px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Windows 11: title bar, this bar and the left bar are one surface; the content lies on it with a rounded corner. */
+.bar { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px 6px 16px; background: var(--rail); }
+.path { font: 13px var(--ui); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .state { color: var(--ink-soft); flex: 1; white-space: nowrap; font-size: 13px; }
 .state.dirty { color: var(--ink); font-weight: 600; }
-.seg { display: flex; padding: 3px; background: var(--rail); border: 1px solid var(--line); border-radius: 10px; }
-.seg button { border: 0; background: transparent; padding: 4px 12px; border-radius: 7px; color: var(--ink-soft); }
+.seg { display: flex; padding: 2px; background: var(--hover); border-radius: 6px; }
+.seg button { min-height: 24px; border: 0; background: transparent; padding: 0 12px; border-radius: var(--rc); color: var(--ink-soft); }
 .seg button:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(40, 36, 28, .12); }
-#settings-btn { padding: 6px 8px; color: var(--ink-soft); }
+#settings-btn { width: 32px; padding: 0; color: var(--ink-soft); }
 #settings-btn[aria-expanded="true"] { background: var(--tint); color: var(--ink); }
 #ask-btn .ico, .claude-head .ico { color: var(--clay); }
 #ask-btn.accent .ico { color: var(--btn-icon); }
 .notice { padding: 8px 20px; background: var(--warn-bg); border-bottom: 1px solid var(--warn-line); font-size: 13.5px; color: var(--ink-2); }
 
-.body { flex: 1; min-height: 0; display: flex; }
+.body { flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--ground); border: 1px solid var(--line); border-width: 1px 0 0 1px; border-top-left-radius: var(--r); }
+.embedded .body { border-left: 0; border-top-left-radius: 0; }
 .canvas { flex: 1; min-width: 0; position: relative; overflow: auto; }
 .empty { max-width: 460px; margin: 18vh auto 0; padding: 0 24px; color: var(--ink-soft); }
 .empty p { margin: 0 0 8px; }
@@ -162,7 +167,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 #source:focus { outline: none; }
 
 /* ---- Right panel: AI threads */
-.claude { width: 360px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--rail); border-left: 1px solid var(--line); }
+.claude { width: 360px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--ground); border-left: 1px solid var(--line); }
 .claude-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; }
 .claude-head strong { font: var(--head-weight) 16px var(--head); letter-spacing: var(--head-track); text-transform: var(--head-case); font-stretch: var(--head-stretch); }
 .claude-head .muted { margin-left: auto; font-size: 12.5px; }
@@ -184,7 +189,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .t-quote.lost { text-decoration: line-through; text-decoration-color: var(--line-strong); }
 .t-close { border: 0; background: none; padding: 3px; color: var(--ink-soft); border-radius: 6px; }
 .t-close:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
-.t-msgs { display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow: auto; }
+.t-msgs { display: flex; flex-direction: column; gap: 10px; max-height: calc(52vh / var(--zoom, 1)); overflow: auto; }
 .thread:not(.on) .t-msgs { max-height: none; }
 .thread:not(.on) .msg-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .msg { font-size: 14px; line-height: 1.5; }
@@ -211,7 +216,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 
 /* ---- Floating selection toolbar */
 .bubble { position: fixed; z-index: 30; background: var(--btn); color: var(--btn-ink); border-radius: 10px; padding: 4px; box-shadow: var(--shadow-pop); }
-.bubble { max-width: calc(100vw - 16px); }
+.bubble { max-width: calc(100vw / var(--zoom, 1) - 16px); }
 .bubble-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .bubble button { background: none; border: 0; color: var(--btn-ink); padding: 6px 9px; border-radius: 6px; font-size: 13px; font-weight: 500; }
 .bubble button:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-ink) 16%, var(--btn)); }
@@ -279,7 +284,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* ---- Settings panel */
-.settings { position: fixed; z-index: 40; top: 52px; right: 16px; width: 360px; max-height: calc(100vh - 72px); overflow: auto; background: var(--panel);
+.settings { position: fixed; z-index: 40; top: 52px; right: 16px; width: 360px; max-height: calc(100vh / var(--zoom, 1) - 72px); overflow: auto; background: var(--panel);
   border: 1px solid var(--line-strong); border-radius: 12px; padding: 14px 16px 16px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 14px; }
 .settings h2 { margin: 0; font: var(--head-weight) 17px var(--head); letter-spacing: var(--head-track); text-transform: var(--head-case); font-stretch: var(--head-stretch); }
 .settings fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -365,7 +370,7 @@ html[data-skin="contact"] {
 }
 html[data-skin="contact"] .bar { border-bottom: 0; box-shadow: 0 1px 0 #151413; background:
   repeating-linear-gradient(90deg, #f4f2ec 0 7px, transparent 7px 17px) 0 calc(100% - 3px) / 100% 4px no-repeat,
-  linear-gradient(#151413, #151413) bottom / 100% 10px no-repeat, var(--ground); padding-bottom: 19px; }
+  linear-gradient(#151413, #151413) bottom / 100% 10px no-repeat, var(--rail); padding-bottom: 19px; }
 html[data-skin="contact"] .brand, html[data-skin="contact"] .empty-title { font-size: 26px; }
 html[data-skin="contact"] .ProseMirror { font-size: 16.5px; }
 
@@ -374,7 +379,7 @@ html[data-skin="departure"] {
   --ground: #ffd21f; --panel: #fffbe6; --rail: #ffe36b; --hover: #ffd94a; --tint: #ffcc00; --line: #1a1a1a; --line-strong: #111111;
   --ink: #111111; --ink-2: #222222; --ink-soft: #3d3600; --btn: #111111; --btn-hi: #333333; --btn-ink: #ffd21f; --btn-icon: #ffd21f;
   --clay: #111111; --mark: #fff09a; --mark-on: #ffe14d; --mark-line: #111111; --warn: #111111; --warn-bg: #fff09a; --warn-line: #111111;
-  --focus: #111111; --r: 3px;
+  --focus: #111111; --r: 3px; --rc: 3px;
   --ui: "Archivo", system-ui, sans-serif; --doc: "Archivo", system-ui, sans-serif;
   --head: "Archivo", system-ui, sans-serif; --head-weight: 850; --head-case: uppercase; --head-track: .01em; --head-stretch: 78%;
 }
@@ -383,6 +388,7 @@ html[data-skin="departure"] select, html[data-skin="departure"] textarea { borde
 html[data-skin="departure"] .bar { background: #111; border-bottom: 0; }
 html[data-skin="departure"] .bar .path, html[data-skin="departure"] .bar .state { color: #ffd21f; }
 html[data-skin="departure"] .bar .seg { background: #111; border-color: #ffd21f; }
+html[data-skin="departure"] .bar .seg { border: 1px solid #ffd21f; }
 html[data-skin="departure"] .bar .seg button { color: #ffd21f; border: 0; }
 html[data-skin="departure"] .bar .seg button:hover:not(:disabled) { color: #fff; }
 html[data-skin="departure"] .bar .seg button.on { background: #ffd21f; color: #111; }
@@ -391,7 +397,9 @@ html[data-skin="departure"] .bar #ask-btn .ico { color: #111; }
 html[data-skin="departure"] .bar #settings-btn { background: #111; color: #ffd21f; border-color: #ffd21f; }
 html[data-skin="departure"] .bar :focus-visible { outline-color: #fff; }
 html[data-skin="departure"] .page, html[data-skin="departure"] .thread { border-width: 2px; border-color: #111; }
-html[data-skin="departure"] .side, html[data-skin="departure"] .claude { border-width: 2px; border-color: #111; }
+html[data-skin="departure"] .side { border-right: 2px solid #111; }
+html[data-skin="departure"] .claude { border-width: 2px; border-color: #111; }
+html[data-skin="departure"] .body, html[data-skin="riso"] .body { border-left: 0; border-top-left-radius: 0; }
 
 /* Risograph: warm paper, blue ink, fluorescent pink rules */
 html[data-skin="riso"] {
@@ -428,7 +436,7 @@ html[data-skin="distill"] {
   --clay: #8a3f1c; --mark: #f3e6bf; --mark-on: #ebd9a6; --mark-line: #d9a441; --focus: #8a3f1c;
   --ui: "Familjen Grotesk", system-ui, sans-serif; --doc: "Newsreader", Georgia, serif; --head: "Familjen Grotesk", system-ui, sans-serif; --head-weight: 650;
 }
-html[data-skin="distill"] .bar { border-bottom: 0; background: linear-gradient(90deg, #ebd9a6 0 25%, #d9a441 25% 50%, #b8642f 50% 75%, #5b2e1f 75%) bottom / 100% 4px no-repeat, var(--ground); padding-bottom: 13px; }
+html[data-skin="distill"] .bar { border-bottom: 0; background: linear-gradient(90deg, #ebd9a6 0 25%, #d9a441 25% 50%, #b8642f 50% 75%, #5b2e1f 75%) bottom / 100% 4px no-repeat, var(--rail); padding-bottom: 13px; }
 html[data-skin="distill"] .t-quote { font-family: "Newsreader", serif; }
 
 /* Dark 2026: the colours of VS Code's built-in "2026 Dark" theme; system fonts, no font files */
@@ -457,14 +465,15 @@ html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
 
 /* ---- Medium screens: Claude panel below the editor */
 @media (max-width: 1100px) {
-  .body { flex-direction: column; }
+  .body { flex-direction: column; overflow: auto; }
   .canvas { min-height: 55vh; }
   .claude { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; }
 }
 /* ---- Narrow screens: sidebar on top, page edge to edge */
 @media (max-width: 820px) {
   .app { flex-direction: column; height: auto; min-height: 100%; }
-  .side { width: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side { width: auto; }
+  .git { max-height: none; }
   #files { max-height: 30vh; }
   .bar { flex-wrap: wrap; padding: 8px 12px; }
   .page { margin: 0; border: 0; border-radius: 0; padding: 28px 20px 64px; min-height: 60vh; }
@@ -472,9 +481,6 @@ html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-/* local folders: no Git controls */
-.git-only { display: contents; }
-.git-only[hidden] { display: none; }
 .local-note { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
 html[data-skin="git"] .git .local-note { color: #c7ccff; }
 
@@ -482,6 +488,9 @@ html[data-skin="git"] .git .local-note { color: #c7ccff; }
    --vscode-font-size is VS Code's interface size, --vscode-editor-font-size its editor.fontSize; VS Code updates both live.
    Every size keeps its ratio to the local app's base: interface sizes /14px, document sizes /17px. */
 :root.vscode { --mde-ui: var(--vscode-font-size, 14px); --mde-doc: var(--vscode-editor-font-size, 17px); }
+/* The bar, the AI panel, the toolbar and the settings use VS Code's interface font; the document keeps the skin's fonts. */
+:root.vscode .bar, :root.vscode .claude, :root.vscode .bubble, :root.vscode .slash, :root.vscode .settings, :root.vscode .notice {
+  --ui: var(--vscode-font-family, system-ui, sans-serif); --head: var(--ui); --head-weight: 600; font-family: var(--ui); }
 :root.vscode body, :root.vscode .msg, :root.vscode .diff { font-size: var(--mde-ui); }
 :root.vscode .lbl, :root.vscode .claude-head .muted, :root.vscode .change-head, :root.vscode .check .hint,
 :root.vscode .ai .hint, :root.vscode .ai-result, :root.vscode .local-note { font-size: calc(var(--mde-ui) * 12.5 / 14); }
@@ -509,19 +518,19 @@ html[data-skin="git"] .git .local-note { color: #c7ccff; }
 :root.vscode .ProseMirror table { font-size: calc(var(--mde-doc) * 15 / 17); }
 /* ---- end VS Code text sizes */
 
-/* ---- Source Control (Git repos): below the file list, collapses to one line when there is nothing to do */
-#fetch { gap: 6px; }
-.branch-warn { margin: 0; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); font-size: 12.5px; line-height: 1.35; }
-html[data-skin="git"] .git .branch-warn { color: #141a33; background: #fff4d6; border-color: #ffc34d; }
-.sc { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--line); max-height: 45%; min-height: 0; }
-.sc[hidden] { display: none; }
-.sc-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
-.sc-head .lbl { flex: none; }
-.sc-branch { font: 12px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.sc-counts { font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; }
-#sc-sync { margin-left: auto; padding: 4px 10px; font-size: 12.5px; }
-.sc-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.sc-body[hidden] { display: none; }
+/* ---- Source Control: branch, fetch and push/pull in one row; changed files and Commit below when there are any */
+.git-row select { font-size: 13px; }
+#fetch, #newbranch-x { width: 28px; padding: 0; }
+#newbranch-row input { min-width: 0; }
+#sc-sync { min-width: 62px; }
+.branch-warn { margin: 0; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); font-size: 12px; line-height: 1.35; }
+html[data-skin="git"] .git .branch-warn, html[data-skin="git"] .git .sc-note { color: #141a33; background: #fff4d6; border-color: #ffc34d; }
+.sc { display: flex; flex-direction: column; gap: 6px; }
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.sc-counts { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+.sc-body { display: flex; flex-direction: column; gap: 6px; }
+html[data-skin="git"] .git .sc-path, html[data-skin="git"] .git .sc-state, html[data-skin="git"] .git .sc-counts { color: #fff; }
+html[data-skin="git"] .git .sc-files li:hover { background: #2a37c4; }
 .sc-files { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; max-height: 9.5em; }
 .sc-files li { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; }
 .sc-files li:hover { background: var(--hover); }

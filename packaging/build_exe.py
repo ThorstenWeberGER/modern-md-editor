@@ -25,6 +25,7 @@ subprocess.run([
     sys.executable, "-m", "nuitka", "--onefile", "--assume-yes-for-downloads",
     *(["--enable-plugin=pywebview"] if window else []),
     *(["--windows-console-mode=disable"] if window and os.name == "nt" else []),  # own window, no console
+    *([f"--windows-icon-from-ico={ROOT / 'static' / 'icon.ico'}"] if os.name == "nt" else []),
     f"--include-data-dir={ROOT / 'static'}=static",
     f"--output-dir={BUILD}", f"--output-filename={NAME}", str(ROOT / "md_editor.py"),
 ], check=True)

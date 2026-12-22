@@ -3,16 +3,47 @@ reaches Python. Used by the release workflow on every system.
 
 Usage: python packaging/smoke_test.py dist/modern-md-editor
 """
+import ctypes
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
 exe = Path(sys.argv[1]).resolve()
-with tempfile.TemporaryDirectory() as root:
+
+
+def check_window(repo, env):
+    """Open the app as a user does and look at the screen: the title bar has the app's colour, not the one of Windows."""
+    from PIL import ImageGrab  # pip install pillow
+    from ctypes import wintypes
+    user = ctypes.windll.user32
+    user.FindWindowW.restype = wintypes.HWND
+    user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, *[ctypes.c_int] * 4, wintypes.UINT]
+    p = subprocess.Popen([str(exe), str(repo)], env=env)
+    try:
+        hwnd = None
+        for _ in range(60):
+            hwnd = user.FindWindowW(None, f"{repo.name} - Modern MD Editor")
+            if hwnd:
+                break
+            time.sleep(1)
+        assert hwnd, "no window titled like the open folder"
+        user.SetWindowPos(hwnd, -1, 20, 20, 1000, 700, 0x40)  # on top, so nothing covers it
+        time.sleep(8)  # the page loads and reports its colours
+        shot = ImageGrab.grab(bbox=(20, 20, 1020, 720))
+        shot.save(exe.parent / "window.png")
+        seen = shot.getpixel((500, 14))[:3]
+        print("Title bar colour:", seen, "Windows build", sys.getwindowsversion().build)
+        assert all(abs(a - b) <= 4 for a, b in zip(seen, (0xF4, 0xF3, 0xEE))), f"title bar has another colour: {seen}"
+    finally:
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+
+
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
     repo = Path(root) / "demo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -48,3 +79,4 @@ with tempfile.TemporaryDirectory() as root:
         seen = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
         assert seen.get("ok") and seen.get("protocol") == "file:", f"window self-test failed: {seen}"
         print("Window self-test passed:", seen)
+        check_window(repo, env)

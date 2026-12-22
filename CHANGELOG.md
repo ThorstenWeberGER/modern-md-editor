@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 
 ## 1.1.0 (unreleased)
 
+- **Modern look:** title bar, top bar and left bar are one calm surface, as in Windows 11 apps, with flat controls and the system's own font. On Windows 11 the title bar takes the app's colour instead of plain blue and follows the look you choose. The Windows app has its own icon.
+- **The left bar looks like VS Code's,** with compact file rows. Branch, Fetch, Push/Pull, Save and Commit sit together at the top; in a folder without Git they are greyed out.
+- **New branch from the branch list:** choose "New branch…", type the name, press Enter. Your changes come along. The extra field above the commit message is gone.
+- **One folder at a time:** the app works on one repo or folder, and **Change** switches. A folder with several repos shows a list to pick from. The repo list and the Add button in the left bar are gone.
+- **Zoom in the app:** Ctrl + and Ctrl - change the size of everything, Ctrl 0 resets it. The size is kept.
+- **VS Code plugin:** the top bar, AI panel and settings use VS Code's own font.
 - **Right click opens the format toolbar** at the pointer, also with nothing selected. Shift + right click keeps the normal menu (paste, spelling).
 - **Image button:** lists the folders and images of the open repo or folder while you type, and inserts the picture with the right path for the open file.
 - **Table button:** inserts a table of 3 x 3 cells filled with `x`, the first one ready to type over.

@@ -12,9 +12,13 @@
   <div class="welcome-box">
     <strong class="brand welcome-brand">Modern MD Editor</strong>
     <p class="welcome-sub">Markdown in Git repos and plain folders, with an AI assistant beside you.</p>
+    <section id="w-projects-sec" hidden>
+      <h2 id="w-projects-head" class="lbl"></h2>
+      <ul id="w-projects" class="w-recent"></ul>
+    </section>
     <h2 class="lbl">Start</h2>
-    <button id="w-open" type="button" class="w-action"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Open folder…<span class="hint">A folder with your repos or markdown files</span></span></button>
-    <button id="w-clone" type="button" class="w-action"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg><span>Clone Git repo…<span class="hint">From GitHub into a folder you choose</span></span></button>
+    <button id="w-open" type="button" class="w-action"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Open folder…<span class="hint">A Git repo or a folder with markdown files</span></span></button>
+    <button id="w-clone" type="button" class="w-action"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg><span>Clone Git repo…<span id="w-clone-hint" class="hint">From GitHub into a folder you choose</span></span></button>
     <div id="w-clone-row" class="inline" hidden>
       <input id="w-clone-url" type="text" placeholder="owner/name or GitHub URL" aria-label="Repository to clone" autocomplete="off">
       <button id="w-clone-go" type="button" class="accent">Clone</button>
@@ -30,58 +34,45 @@
 <div class="app">
   <aside class="side">
     <section class="git" aria-label="Repository and Git">
-      <div class="brand-row"><strong class="brand">Modern <br>MD Editor</strong></div>
+      <strong class="brand">Modern MD Editor</strong>
       <div id="folder-row" class="folder-row" hidden>
         <span id="folder-name" class="folder-name"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span id="folder-text"></span></span>
         <button id="open-folder" type="button" title="Open another folder" aria-label="Open another folder">Change</button>
       </div>
-      <label class="lbl" for="repo">Repo or folder</label>
-      <div class="inline">
-        <select id="repo"></select>
-        <button id="add-repo" type="button" title="Clone a repo from GitHub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+      <div class="sc-head"><span class="lbl">Source Control</span><span id="sc-counts" class="sc-counts"></span></div>
+      <div id="git-row" class="inline git-row">
+        <select id="branch" title="Current branch" aria-label="Branch"></select>
+        <button id="fetch" type="button" title="Fetch from GitHub: refreshes the branch list and the ↑↓ counts. Changes no files." aria-label="Fetch from GitHub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg></button>
+        <button id="sc-sync" type="button" disabled>Push</button>
       </div>
-      <div id="add-row" class="inline" hidden>
-        <input id="clone-url" type="text" placeholder="owner/name or GitHub URL" aria-label="Repository to clone" autocomplete="off">
-        <button id="clone-go" type="button" class="accent">Clone</button>
-      </div>
-      <div id="git-only" class="git-only">
-      <label class="lbl" for="branch">Branch</label>
-      <div class="inline">
-        <select id="branch" title="Current branch"></select>
-        <button id="fetch" type="button" title="Fetch from GitHub: refreshes the branch list and the ↑↓ counts. Changes no files." aria-label="Fetch from GitHub"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></svg>Fetch</button>
+      <div id="newbranch-row" class="inline git-row" hidden>
+        <input id="newbranch" type="text" placeholder="Name of the new branch" aria-label="Name of the new branch" autocomplete="off" spellcheck="false">
+        <button id="newbranch-go" type="button" class="accent">Create</button>
+        <button id="newbranch-x" type="button" title="Cancel" aria-label="Cancel">×</button>
       </div>
       <p id="branch-warn" class="branch-warn" hidden></p>
-      </div>
-      <p id="local-note" class="local-note" hidden>Local folder without Git. Save writes the file on this computer.</p>
+      <p id="local-note" class="local-note" hidden>No Git in this folder. Save writes the file on this computer.</p>
       <button id="save" type="button" class="accent" disabled title="Write the file to disk (Ctrl+S). Commit it in Source Control.">Save</button>
       <p id="status" class="status" role="status"></p>
-    </section>
-
-    <div class="files-head">
-      <span class="lbl">Files</span>
-      <div class="inline">
-        <input id="filter" type="search" placeholder="Filter files" aria-label="Filter files">
-        <button id="quick-btn" type="button" title="Go to file in any repo (Ctrl+P)" aria-label="Go to file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
-      </div>
-    </div>
-    <p id="files-msg" class="files-msg" role="status" hidden></p>
-    <ul id="files" role="tree" aria-label="Files"></ul>
-    <section id="sc" class="sc" aria-label="Source Control" hidden>
-      <div class="sc-head">
-        <span class="lbl">Source Control</span>
-        <span id="sc-branch" class="sc-branch"></span>
-        <span id="sc-counts" class="sc-counts"></span>
-        <button id="sc-sync" type="button" hidden></button>
-      </div>
-      <p id="sc-note" class="sc-note" hidden></p>
-      <div id="sc-body" class="sc-body" hidden>
-        <ul id="sc-files" class="sc-files" aria-label="Changed files"></ul>
-        <input id="newbranch" type="text" placeholder="New branch (optional)" aria-label="New branch name" autocomplete="off">
-        <input id="message" type="text" placeholder="Commit message" aria-label="Commit message" autocomplete="off">
-        <button id="sc-commit" type="button" class="accent" title="Commit the checked files. Pushing is a separate step.">Commit</button>
+      <div id="sc" class="sc" hidden>
+        <p id="sc-note" class="sc-note" hidden></p>
+        <div id="sc-body" class="sc-body" hidden>
+          <span class="lbl">Changes</span>
+          <ul id="sc-files" class="sc-files" aria-label="Changed files"></ul>
+          <input id="message" type="text" placeholder="Commit message" aria-label="Commit message" autocomplete="off">
+          <button id="sc-commit" type="button" class="accent" title="Commit the checked files. Pushing is a separate step.">Commit</button>
+        </div>
       </div>
       <p id="git-status" class="status git-status" role="status" hidden><span id="git-status-text"></span><button id="git-status-x" type="button" title="Dismiss" aria-label="Dismiss message">×</button></p>
     </section>
+
+    <div class="files-head">
+      <div class="files-title"><span class="lbl">Files</span>
+        <button id="quick-btn" type="button" title="Go to file (Ctrl+P)" aria-label="Go to file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button></div>
+      <input id="filter" type="search" placeholder="Filter files" aria-label="Filter files">
+    </div>
+    <p id="files-msg" class="files-msg" role="status" hidden></p>
+    <ul id="files" role="tree" aria-label="Files"></ul>
   </aside>
 
   <main class="work">
@@ -98,7 +89,7 @@
     <div id="notice" class="notice" hidden></div>
     <div class="body">
     <div id="canvas" class="canvas">
-      <div id="empty" class="empty"><p class="empty-title">Pick a file to start writing</p><p>Choose a repository and branch on the left, then open one of its markdown files. Select text to format it or to ask AI.</p></div>
+      <div id="empty" class="empty"><p class="empty-title">Pick a file to start writing</p><p>Choose a markdown file on the left. Select text to format it or to ask AI.</p></div>
       <div id="page" class="page" hidden><div id="editor" class="prose"></div></div>
       <textarea id="source" hidden spellcheck="false" aria-label="Markdown source"></textarea>
     </div>

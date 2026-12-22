@@ -9,23 +9,27 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - **VS Code plugin:** opens `.md` files in the same editor, AI panel and skins inside VS Code ("Open in Modern MD Editor", or Open With). VS Code owns the file: every change goes into VS Code's document, VS Code saves, and branches, commits and push use VS Code's own git tools. The git sidebar is not shown. Installed from the VS Code Marketplace or Open VSX (for VS Code forks such as Cursor and VSCodium), or from the `.vsix` file attached to each GitHub release.
 
 ## Desktop window
-- One window titled "Modern MD Editor", using the system's web view (Windows: Edge WebView2, part of Windows 10 and 11; macOS: WebKit; Linux: GTK or Qt if installed). No web server, no port, no token.
+- One window, titled "<open folder> - Modern MD Editor", using the system's web view (Windows: Edge WebView2, part of Windows 10 and 11; macOS: WebKit; Linux: GTK or Qt if installed). No web server, no port, no token.
 - The page is loaded from the app's own `static/index.html` as a file. `static/desktop-shim.js` sets `window.MDE_HOST`, which sends every API call straight to Python (`pywebview.api.request(url, body)`). The calls, checks and answers are the same as in browser mode.
 - **Last folder first:** without a folder on the command line, the window reopens the folder opened last (the newest of the recent folders), with no dialog. If none was opened yet, or it no longer exists, the start screen shows; if it now has no repos and no markdown files, the start screen shows with that message.
 - **Start screen:** when no folder opens at start, the window opens at once and shows a start screen in its middle (like VS Code's welcome page), not a folder dialog. It offers:
+  - **Pick one to open:** if the chosen folder holds several projects (Git repos, or subfolders with markdown files), it lists them. Nothing opens until one is picked: the app works on one repo or local folder at a time.
   - **Open folder:** a folder dialog, starting at the folder opened last.
-  - **Clone Git repo:** `owner/name` or a GitHub URL (the same rules as Add repo), then a folder dialog for where the clone goes. The repo is cloned into that folder, the folder opens and the new repo is selected. An existing folder name is refused.
+  - **Clone Git repo:** `owner/name`, `https://github.com/owner/name` or `git@github.com:owner/name`, then a folder dialog for where the clone goes. It uses the user's git login; other hosts and an existing folder name are refused. The clone opens.
   - **Recent:** the last 5 folders opened, newest first (saved as `recent` in the settings file). Folders that no longer exist are not shown. A click reopens one.
   - Cancel in a folder dialog leaves the start screen as it is. If the chosen folder has no repos and no markdown files, the start screen says so and stays. Closing the window quits.
-- A folder given on the command line opens directly, without the start screen. If it has no repos and no markdown files, the start screen shows with that message.
+- A folder given on the command line opens directly, without the start screen, unless it holds several projects to pick from. If it has no repos and no markdown files, the start screen shows with that message.
 - **Open another folder:** the **Change** button in the folder header (see Layout) returns to the start screen to switch folders. It asks first if there are unsaved changes or open threads. **Back** returns to the folder that is open.
-- The window title shows the open folder.
+- **Title bar on Windows 11:** the system's own title bar, painted in the colour of the app's top bar (`DwmSetWindowAttribute`: caption, border and text colour, light or dark buttons), so both read as one bar. It follows the skin (`POST /api/title-bar`). Without it, Windows shows its accent colour there if the user turned that on. Windows 10 only takes over light or dark.
+- **Zoom:** Ctrl + and Ctrl - (Mac: Cmd) make everything bigger or smaller, 50 % to 200 %; Ctrl 0 resets. Kept for the next start. Not in browser mode or VS Code: both have their own zoom.
+- The app icon (`static/icon.ico`, made from `vscode/icon.png`) shows in the title bar, the taskbar and on the Windows file.
 - Skin and instructions are kept in the window's own storage under the config folder (`webview/`).
 - If the window cannot start (no pywebview, or no web view on the system), the app falls back to browser mode and says why.
 
 ## Browser mode
 - `--browser` starts the local server on 127.0.0.1, prints the URL with the token and opens it in the default browser. `--no-browser` does the same without opening it (tests and the smoke test use it).
-- The server serves one folder for its whole run. The folder header shows it; its **Change** button says that another folder means starting the app again with that folder (no start screen in the browser).
+- The server is started with one folder. If it holds several projects, the start screen lists them; **Change** in the folder header returns there. The page reopens the one picked last. Clone puts a repo next to them and opens it. If the folder is itself one project, **Change** says that another folder means starting the app again with that folder.
+- One project is open for the whole server. A second tab that still shows another one is refused on its next call and says so, so nothing is written to the wrong place.
 
 ## Versions
 - One version number (Semantic Versioning) for the app, the executables and the plugin: `__version__` in `md_editor.py`, `version` in `vscode/package.json`, and the top entry of `CHANGELOG.md`. A test checks they match, and that a release tag (`v0.5.0`) matches too.
@@ -37,16 +41,17 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - The plugin has an icon (`vscode/icon.png`, 256x256, rendered from `vscode/icon.html`) and its own README (`vscode/README.md`), shown on the Marketplace page. Its pictures use full `https://` addresses, because the Marketplace cannot load relative paths from a subfolder.
 
 ## Scope
-- Repos: all Git repos found directly inside one parent folder (the folder given at start or opened from the start screen), or that folder itself. More repos can be added from inside the app by cloning from GitHub.
-- Local folders (no Git): when the start folder is not a Git repo, each subfolder without Git that holds `.md` files, and the start folder itself if it has `.md` files directly in it.
-- In a Git repo: only tracked `*.md` files. In a local folder: `*.md` files in it and its subfolders. Skipped: hidden files and folders, `node_modules`, `__pycache__`, `venv`, `site-packages`, nested Git repos, links. The start folder as a local folder lists only its own files (its subfolders are listed separately). At most 2000 files per folder.
-- Save = write the file to disk, in repos too. Commit (the checked changed files, on the current branch or a new one) and Sync (pull fast-forward only, then push the current branch) are separate steps in Source Control. No pull request.
+- One Git repo or one local folder is open at a time. A folder with Git repos directly in it is a list to pick from: those repos, its subfolders with `.md` files, and the folder itself if it has `.md` files directly in it.
+- Local folder: any folder without Git that holds `.md` files, in it or in its subfolders.
+- In a Git repo: only tracked `*.md` files. In a local folder: `*.md` files in it and its subfolders. Skipped: hidden files and folders, `node_modules`, `__pycache__`, `venv`, `site-packages`, nested Git repos, links. At most 2000 files per folder.
+- Save = write the file to disk, in repos too. Commit (the checked changed files, on the current branch) and Sync (pull fast-forward only, then push the current branch) are separate steps in Source Control. No pull request.
 
 ## Layout
-- **Left sidebar, top section "Repository and Git"** (one block): the folder header, repo picker with an Add repo button, branch picker with a Fetch button, the main/master explanation, Save, status.
+- **Left sidebar, top section "Repository and Git"** (one block): the app name, the folder header, then Source Control: one row with the branch picker, Fetch and Push/Pull; the main/master explanation, Save, status, and the changed files with Commit when there are any. Without Git the row stays in place, greyed out.
+- **Look:** the left bar follows VS Code (13 px system font, small capital section titles, 22 px file rows from edge to edge, flat 28 px controls with 4 px corners). Title bar, top bar and left bar are one surface, as in Windows 11 apps; the document and the AI panel lie on it with a rounded corner.
 - **Folder header** (under the app name, like VS Code's Explorer title): the open folder's name, its full path as tooltip, and a **Change** button to open another folder (see Desktop window and Browser mode). Not in the VS Code plugin.
-- **Left sidebar, below:** file filter and the file tree of the current repo and branch (see File browser), then Source Control at the bottom (Git repos only, see below). While the repos or files load, the list says "Loading…"; if loading fails, the error shows there instead.
-- **Where you left off:** the app remembers, per open folder, the repo or local folder and the file open last. When that folder opens again (start, start screen, reload), the same repo is selected and the same file opens, if they still exist (the file must be in the repo's current file list; the branch is never switched for it). Otherwise the first repo is selected with no file open. A repo chosen by a clone wins. Kept in the page's storage like the skin; not in the VS Code plugin, which opens the file VS Code gives it.
+- **Left sidebar, below:** file filter and the file tree of the open folder and branch (see File browser). While the files load, the list says "Loading…"; if loading fails, the error shows there instead.
+- **Where you left off:** the app remembers, per repo or local folder, the file open last. When it opens again (start, start screen, reload), the same file opens, if it is still in the file list; the branch is never switched for it. Kept in the page's storage like the skin; not in the VS Code plugin, which opens the file VS Code gives it.
 - **Middle:** the editor on a page card. Top bar: file path, saved state, Formatted/Markdown switch, Ask AI (whole file or selection).
 - **Right panel "AI assistant":** the conversation threads of the open file. Under 1100 px wide it moves below the editor.
 
@@ -55,11 +60,11 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - Open folders are remembered per repo or local folder (localStorage, or the desktop window's storage). Opening a file opens the folders it sits in. The open file is highlighted.
 - **Keyboard:** Tab reaches the tree. Up and Down move between rows, Right opens a folder (or moves into it), Left closes it (or moves to its parent folder), Home and End jump to the first and last row, Enter or Space opens a file.
 - **Filter:** typing in the filter shows a flat list of the matching files with their folder path (match anywhere in the path, case ignored). Clearing it brings the tree back.
-- **Go to file (Ctrl+P, or the button next to the filter):** a small dialog searches the files of every repo and local folder of the open folder as `repo/path`. Every word typed must appear in it; if none do, the letters in order are enough. Matches in the file name come first. Up and Down pick, Enter opens (switching repo first, with the usual unsaved-changes question), Escape or a click outside closes. The other repos' file lists are loaded when the dialog opens. Not in the VS Code plugin (Ctrl+P stays VS Code's).
+- **Go to file (Ctrl+P, or the button next to the filter):** a small dialog searches the files of the open folder by path. Every word typed must appear in it; if none do, the letters in order are enough. Matches in the file name come first. Up and Down pick, Enter opens (with the usual unsaved-changes question), Escape or a click outside closes. Not in the VS Code plugin (Ctrl+P stays VS Code's).
 
 ## Look
 - **Quiet (default skin):** warm neutral surfaces with soft contrast. Dark buttons for primary actions. Colour appears only in the AI mark, the highlighted passages, and diffs.
-- **Type:** Schibsted Grotesk for the interface, Literata (a reading serif) for the document and headings, system monospace for paths and Markdown mode. Both fonts are bundled in `static/fonts/` (SIL Open Font License), never loaded from the web.
+- **Type:** the system's interface font for the interface (Segoe UI on Windows; the bold skins bring their own), Literata (a reading serif) for the document and headings, system monospace for paths and Markdown mode. Literata is bundled in `static/fonts/` (SIL Open Font License), never loaded from the web.
 - **Icons** are inline SVG, not text symbols. Keyboard focus is always visible, and the file tree works with the keyboard. Reduced motion is respected.
 - Under 1100 px the AI panel moves below the editor. Under 820 px the sidebar stacks above the editor.
 
@@ -82,25 +87,26 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - Every skin keeps text contrast at 4.5:1 or more and a visible focus ring. All fonts are bundled in `static/fonts/` (SIL Open Font License); a skin loads only its own fonts.
 
 ## Local folders
-- Listed under "Local folders" in the picker (under "Git repos" for repos, when both exist).
-- Branch, Fetch and the Source Control panel are hidden. A note says Save writes the file on this computer.
+- Listed on the start screen next to the repos, marked "folder".
+- Branch, Fetch and Push are greyed out ("No Git"); there is no list of changes. A note says Save writes the file on this computer.
 - **Save** writes the file in place, keeping its BOM and line endings. It writes a temp file next to it and swaps it in, so the file is never half written.
 - **Outside changes are never overwritten.** Opening a file returns a `version` (SHA-256 of the bytes). Save sends it back and is refused with 409 if the file on disk differs. The editor shows the reason; the user reopens the file.
 - No Git commands run for a local folder. In VS Code, any `.md` file opens the same way, with or without Git; VS Code saves it.
 
 ## Repos and branches
-- **Repo picker** lists the discovered repos. Add repo takes `owner/name`, `https://github.com/owner/name` or `git@github.com:owner/name` and clones it into the parent folder with the user's git login. Other hosts are refused. An existing folder name is refused.
+- **Change** in the folder header switches to another repo or folder (see Desktop window and Browser mode).
 - **Branch picker** shows local branches, then remote branches that are not checked out yet. Fetch updates the remote list. Choosing a branch checks it out (a remote-only branch gets a local tracking branch) and reloads the file list.
 - **Checkout is refused** if the repo has uncommitted changes to tracked files, or if the editor has unsaved changes the user does not discard.
-- **Fetch** (labelled "Fetch", tooltip: refreshes the branch list and the ↑↓ counts, changes no files) runs `git fetch --prune origin`.
-- **main or master:** the branch picker turns yellow and a note under it says "Commits on main go straight to the shared branch. Enter a new branch in Source Control to keep them apart." Detached HEAD: the note says commits need a new branch.
+- **New branch…** is the first entry in the branch picker. A name field takes the place of the row; Enter or Create makes the branch from the current commit and switches to it, Escape or × cancels. The open file, unsaved text and uncommitted changes stay. A name that exists here or on GitHub is refused.
+- **Fetch** (round arrows, tooltip: refreshes the branch list and the ↑↓ counts, changes no files) runs `git fetch --prune origin`.
+- **main or master:** the branch picker turns yellow and a note under it says "Commits on main go straight to the shared branch. Choose "New branch…" in the list above to keep them apart." Detached HEAD: the note says commits need a new branch.
 
 ## Source Control (Git repos)
 - **Save writes, Commit records, Sync uploads.** Save (button or Ctrl+S) only writes the open file, in repos the same way as in local folders, with the same `version` check (409 if the file changed on disk since it was opened; a save without a `version` is refused). Nothing is committed or pushed on Save.
-- A compact panel at the bottom of the sidebar, below the file list. Its head line shows "Source Control", the current branch, and the counts against the upstream branch: `↑2 ↓1` (to push, to pull; `git rev-list --left-right --count @{u}...HEAD`, as of the last fetch), `✓` when level, "not on GitHub" when the branch has no upstream.
+- Part of the section at the top of the sidebar. Its head line shows "Source Control" and the counts against the upstream branch: `↑2 ↓1` (to push, to pull; `git rev-list --left-right --count @{u}...HEAD`, as of the last fetch), `✓` when level, "not on GitHub" when the branch has no upstream.
 - **Changed files:** the markdown files from the app's own file list that `git status` shows as changed, each with a checkbox (all checked by default) and its state letter (M, A, D, R). Untracked files and files outside the list never show. Files staged outside the app are left as they are and never committed by it.
-- **Commit message** and **New branch** fields, and **Commit** (reads "Commit N files" for more than one). Commit stages and commits only the checked files (`git commit --only -- <paths>`), with the message (default "Update <path>" or "Update N files"). It never pushes. With a new branch name it first creates that branch from HEAD, keeping the changes; a name that exists already (here or as a branch on GitHub) or is not valid is refused; on a detached HEAD a new branch is required. If the open file has unsaved changes, Commit asks to save it first.
-- **Sync button** in the head line, named for what it does: **Publish** (no upstream: `git push -u origin <branch>`), **Push** (ahead), **Pull** (behind). It fetches the branch's remote first. Behind only: `git merge --ff-only @{u}` (a fast-forward pull, never a merge commit). Ahead: pushes the current branch under its own name (`<branch>:<branch>`), never `--force`, never another branch. Ahead and behind: the button reads **Diverged** and is disabled, with a note: merge in git, then Fetch.
+- **Commit message** field and **Commit** (reads "Commit N files" for more than one). Commit stages and commits only the checked files (`git commit --only -- <paths>`), with the message (default "Update <path>" or "Update N files"). It never pushes. If the open file has unsaved changes, Commit asks to save it first.
+- **Sync button** next to the branch and Fetch, named for what it does: **Publish** (no upstream: `git push -u origin <branch>`), **Push** (ahead), **Pull** (behind). It fetches the branch's remote first. Behind only: `git merge --ff-only @{u}` (a fast-forward pull, never a merge commit). Ahead: pushes the current branch under its own name (`<branch>:<branch>`), never `--force`, never another branch. Ahead and behind: the button reads **Diverged** and is disabled, with a note: merge in git, then Fetch.
 - **Only a branch's own name.** If the branch follows a branch with another name (for example `origin/main`) or a local branch, the panel says so and offers no Sync; the server refuses it too. If the upstream is set but the branch on GitHub was deleted (for example after its pull request was merged), the panel says "deleted on GitHub" and offers no Publish, so the app never re-creates it. After a pull the file list and the open file reload (an open file with unsaved changes keeps them; Save then refuses if the file changed).
 - **A failed push** keeps the commits; the message says so and shows git's text, and the button still reads Push (the ahead count stays), so a retry is one click.
 - **Collapsed:** with nothing to commit and nothing to push or pull, the panel is one line.
@@ -137,7 +143,7 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 
 ## Rules
 - **Local only.** Desktop window: no network listener at all. Python answers only while the window shows the app's own page, so a page a link led to gets nothing. Browser mode: binds to 127.0.0.1, every API call needs the token printed at start, and the Host header must be localhost or 127.0.0.1. In both, the page's Content-Security-Policy allows scripts, styles, fonts and requests from the app itself only.
-- **Path safety.** A request names a repo or local folder from the discovered list (a plain folder name inside the start folder) and a path from its file list (`git ls-files '*.md'`, or the local folder listing above). Anything else is refused. Images (`/api/image`) are the one exception: any png, jpg, gif, webp or svg file inside the repo or folder, at most 10 MB, never in a hidden folder (such as `.git`) and never through a link that leads outside; they are only read, never written. The open folder changes only to one the user picked in a folder dialog, or to one from the recent list Python keeps; the page cannot name any other folder. Browser mode cannot change it at all.
+- **Path safety.** A request names the open repo or local folder (any other name is refused) and a path from its file list (`git ls-files '*.md'`, or the local folder listing above). Anything else is refused. Images (`/api/image`) are the one exception: any png, jpg, gif, webp or svg file inside the repo or folder, at most 10 MB, never in a hidden folder (such as `.git`) and never through a link that leads outside; they are only read, never written. The open folder changes only to one the user picked in a folder dialog, to one from the recent list Python keeps, or to a project in the list Python found in that folder; the page cannot name any other folder. Browser mode can only pick from the list in the start folder.
 - **No silent damage.** A file is only written on Save. Save is refused if the file changed on disk since it was opened (repo or local folder). Commit commits only the files the user checked, each one from the app's file list. Sync pulls only by fast-forward and pushes only the current branch, never with `--force`; it never merges, resets or stashes. The app writes nothing else except its own settings file and the desktop window's storage folder next to it.
 - **Keys stay encrypted and local.** API keys are stored only in the system's encrypted key store (see AI backend), never in plain text, are never sent to the page, and go only to the provider they belong to.
 - **Failed push.** The commits stay local, the UI says the push failed, shows git's message and keeps a Push button for a retry.
@@ -149,19 +155,21 @@ Browser mode serves these over HTTP. The desktop window and the VS Code plugin a
 
 | Call | Purpose |
 | --- | --- |
-| GET `/api/repos` | Repos with current branch, and local folders (`local: true`) |
+| GET `/api/repos` | The open repo with its current branch, or the local folder (`local: true`): a list of one, or empty on the start screen |
 | GET `/api/files?repo=` | Tracked markdown paths, or the markdown files of a local folder |
 | GET `/api/file?repo=&path=` | File content (LF-normalised) and `version` |
 | GET `/api/image?repo=&path=` | An image file (`path` from the repo or folder root) as a `data:` URL in `url`. 404 if missing, 403 outside the folder or in a hidden folder, 415 not an image type, 413 over 10 MB |
 | GET `/api/images?repo=` | Paths of the image files in the repo or folder, for the image button |
 | GET `/api/branches?repo=&fetch=1` | Current, local and remote-only branches (`fetch=1` runs `git fetch --prune origin` first) |
 | POST `/api/checkout` | Switch branch |
-| GET `/api/workspace` | The open folder (or none), the recent folders, and whether this host can open folders (desktop window only) |
-| POST `/api/open` | Desktop window: open a folder from a folder dialog, or `recent` (one of the recent folders). Returns the folder, or `cancelled` |
-| POST `/api/clone` | Clone a GitHub repo into the parent folder. Desktop window with `pick: true`: ask for the parent folder first, then open it |
+| GET `/api/workspace` | The open folder (or none), `base` and `projects` (a folder with several projects, to pick from), the recent folders, and whether this host can open folders (desktop window only) |
+| POST `/api/open` | Open `project` (an id from `projects`), or in the desktop window `recent` (one of the recent folders) or a folder from a folder dialog. Returns the folder, `choose` when it holds several projects, or `cancelled` |
+| POST `/api/title-bar` | Desktop window on Windows: `back` and `text` colour (`#rrggbb`) for the title bar. Does nothing elsewhere |
+| POST `/api/clone` | Clone a GitHub repo next to the projects in the start folder and open it. Desktop window with `pick: true`: ask for the parent folder first |
 | POST `/api/save` | Write the file after the `version` check (repo and local folder; `version` required). Returns `saved`, the new `version`, `local`. 409 if the file changed on disk |
+| POST `/api/new-branch` | Create branch `name` from the current commit and switch to it, keeping all changes. 400 if the name is not valid or exists |
 | GET `/api/status?repo=` | Source Control: `branch`, `upstream`, `ahead`, `behind`, `problem` (why Sync is not offered, or null), `changes` (`path`, `state`) of the listed files; `busy: true` while a commit or sync runs |
-| POST `/api/commit` | Commit the checked `paths` (listed files with changes) with `message`, on the current branch or `new_branch`. Never pushes. Returns `sha`, `branch`, `count`, `status` |
+| POST `/api/commit` | Commit the checked `paths` (listed files with changes) with `message`, on the current branch. Never pushes. Returns `sha`, `branch`, `count`, `status` |
 | POST `/api/sync` | Current branch: fetch, fast-forward pull when behind, push when ahead (`-u` without upstream). Returns `pulled`, `pushed`, `push_error`, `status`; 409 when both sides changed or the branch follows another name or was deleted on GitHub |
 | GET `/api/settings` | Backend, models, whether each key is set (never the key), the key store and any key store error |
 | POST `/api/settings` | Change backend, save or remove a key, change a model |
@@ -178,6 +186,7 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 - Edits from the webview replace the document text in VS Code (keeping its line endings). Changes made elsewhere (text editor, git, undo there) reload the webview and close open threads, with a notice.
 - Ctrl+S in the webview hands the latest text over first, then saves through VS Code.
 - **Text size follows VS Code:** the document text (formatted view and Markdown mode) takes VS Code's editor font size (`editor.fontSize`, CSS variable `--vscode-editor-font-size`); the rest of the interface (top bar, AI panel, settings, buttons) takes VS Code's interface size (`--vscode-font-size`, the size of the sidebar text). Headings and small labels keep their ratio to these sizes. Both follow zoom and setting changes at once. `vscode/webview-shim.js` marks the page with `html.vscode`, and only CSS under that class uses these sizes; the local app, desktop window, executables and hosted preview keep their own sizes.
+- **Interface font from VS Code:** the top bar, AI panel, toolbar, menus and settings use VS Code's own interface font (`--vscode-font-family`); the document keeps the skin's fonts.
 - **Controls sized like VS Code:** in the plugin the top bar is as tall as VS Code's own bars (35 px at 13 px interface text), buttons are 26 px high with normal weight text, like VS Code's buttons, and the mode switch and gear fit that height. These sizes scale with the interface size.
 - **Colour themes:** the plugin also adds VS Code colour themes made from the skins, for the whole window (editor, sidebars, tabs, status bar, code). One light theme per light skin, named "Modern MD: <skin>", plus **Modern MD: Quiet Dark**, a dark version of Quiet that exists only in VS Code. Dark 2026 has no theme of its own: it copies VS Code's built-in "2026 Dark". Chosen in VS Code's own theme picker; they do not change the skin inside the Modern MD Editor tab.
 - The light themes are generated from the skin colours in `static/app.css` when the plugin is built (`vscode/themes.js`), so they follow every skin change. Code colours use only each skin's own colours (ink, accent, button colour, insert and delete colours). Skins that are only two colours (Departure board, Darkroom) give code that is almost one colour, with bold keywords and italic comments.
@@ -188,15 +197,15 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 - The VS Code plugin and the macOS and Windows executables were tested by automated runs only (GitHub Actions and a stand-in for VS Code), not by a person on those systems.
 - The macOS and Linux executables still open the browser (browser mode): their own window is not built or tested yet. `python md_editor.py` with pywebview installed gives the window on macOS, and on Linux with GTK or Qt.
 - Executables are not code-signed. Windows SmartScreen warns on first start; macOS needs the quarantine flag removed (see README).
-- A "Connect to GitHub" window (Git Credential Manager) appears when git needs a login: in the app on Fetch, Push/Pull/Publish, or Add repo, never at start. It belongs to git, not to the app. When two git commands ask at once, one sign-in can leave a second window open; closing it is safe once the first sign-in succeeded.
+- A "Connect to GitHub" window (Git Credential Manager) appears when git needs a login: in the app on Fetch, Push/Pull/Publish, or Clone, never at start. It belongs to git, not to the app. When two git commands ask at once, one sign-in can leave a second window open; closing it is safe once the first sign-in succeeded.
 - The app pulls only by fast-forward. If both your branch and GitHub's have new commits, the panel shows Diverged; merge in git, then Fetch.
 
 ## Done when
-1. Add a repo by name, pick repo and branch in the top sidebar section, see its files below.
+1. Start with a folder that holds several projects, pick one, pick a branch in the top sidebar section, see its files below. Switch to a folder without Git: branch, Fetch and Push are greyed out.
 2. Switch to an existing local branch and to a remote-only branch.
 3. Select text, format it from the toolbar, insert a block with `/`.
 4. Discuss a passage in a thread without the text changing, then ask the assistant to apply an option and see the passage change with a diff and Undo.
-5. Save a file in a repo: it changes on disk, nothing is committed. In Source Control, uncheck one of two changed files, commit the other with a message on a new branch, then Publish: the commit is local first, then on the remote. A push that fails leaves a Push button and the ↑ count.
+5. Save a file in a repo: it changes on disk, nothing is committed. In Source Control, uncheck one of two changed files, make a new branch from the branch list, commit the other file with a message, then Publish: the commit is local first, then on the remote. A push that fails leaves a Push button and the ↑ count.
 6. Pick a skin in Settings; it applies at once and is still set after a reload.
 7. In Settings, test the Claude CLI, save an OpenRouter key and test it; the key is never shown again.
 8. Open a `.md` file with the VS Code plugin, edit it, save with Ctrl+S, and see VS Code's git view show the change.
@@ -205,7 +214,9 @@ Embedding real Claude Docs (a local page cannot open or create one), threads sav
 11. A path outside the repo or folder, a bad token, a non-GitHub clone URL, a checkout with uncommitted changes, a save over a file changed on disk, a save without a version, and a Sync when both sides changed, when the branch follows another name, or when its branch on GitHub was deleted are refused.
 12. In VS Code, pick "Modern MD: Quiet" (or another skin's theme) in the colour theme picker and see the window take the skin's colours.
 13. Start the window for the first time without a folder: the start screen shows. Open a folder, clone a repo into a picked folder, and reopen a recent folder from it. Switch folders later with the Change button in the folder header.
-14. Open and close a folder in the file tree, filter to a flat list, and open a file in another repo with Ctrl+P.
-15. Open a file, close the app and start it again: the same folder, repo and file are open. While the file list loads it says "Loading…".
+14. Open and close a folder in the file tree, filter to a flat list, and open a file with Ctrl+P.
+15. Open a file, close the app and start it again: the same folder and file are open. While the file list loads it says "Loading…".
 16. Open a README with `![shot](docs/shot.png)` in the Windows app and in browser mode: the picture shows. An image outside the folder, a web image and a missing file show their alt text.
 17. Right-click an empty line: insert a table, then an image picked from the list. Open a file with `<details>` and a `<script>`: the first opens and closes, the second shows as raw text, and saving changes neither.
+18. In the desktop window, press Ctrl + twice, restart: the size is kept. Ctrl 0 resets it.
+19. On Windows 11 the title bar has the colour of the top bar and changes with the skin. The Windows smoke test checks the colour on screen and keeps a picture (`windows-window.png`).

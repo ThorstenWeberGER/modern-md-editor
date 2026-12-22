@@ -11,6 +11,10 @@ def check(n,c,x=""):
 def git(repo,*a): return subprocess.run(["git","-C",f"{ROOT}/{repo}",*a],capture_output=True,text=True,env=env).stdout
 def sel_para(pg,text):
     pg.locator("#editor p",has_text=text).first.click(click_count=3)
+def name(pg): return pg.locator("#folder-text").inner_text()
+def project(pg,n):  # one folder at a time: Change, then pick it on the start screen
+    if pg.locator("#welcome").is_hidden(): pg.click("#open-folder")
+    pg.locator("#w-projects button",has_text=n).click(); expect(pg.locator("#welcome")).to_be_hidden(); expect(pg.locator("#folder-text")).to_have_text(n)
 def save_commit(pg):  # Save writes the file; Source Control commits it
     pg.click("#save"); expect(pg.locator("#status")).to_contain_text("Saved")
     pg.click("#sc-commit"); expect(pg.locator("#git-status")).to_contain_text("Committed")
@@ -22,26 +26,22 @@ try:
     dlg={"dismiss":False,"seen":[]}
     pg.on("dialog",lambda d:(dlg["seen"].append(d.message),d.dismiss() if dlg["dismiss"] else d.accept()))
     asks=[]; pg.on("request",lambda r: r.url.endswith("/api/ask") and asks.append(r.post_data_json))
-    pg.goto(url); expect(pg.locator("#files li").first).to_be_visible()
-    expect(pg.locator("#folder-row")).to_be_visible()
-    check("folder header: name, full path and how to switch as tooltip", pg.locator("#folder-text").inner_text()=="work"
-          and pg.locator("#folder-name").get_attribute("title").startswith(ROOT+"\n") and "start the app again" in pg.locator("#folder-name").get_attribute("title"), pg.locator("#folder-name").get_attribute("title"))
-    check("folder header sits on top of the sidebar, above the repo picker", pg.evaluate("()=>document.getElementById('folder-row').getBoundingClientRect().bottom<=document.getElementById('repo').getBoundingClientRect().top"))
-    check("no saved place: first repo, no file open", pg.locator("#repo").input_value()=="alpha" and pg.locator("#path").inner_text()=="No file open" and pg.locator("#files-msg").is_hidden())
-    pg.click("#open-folder"); expect(pg.locator("#status")).to_contain_text("start it again with that folder")
-    check("browser mode: folder button explains the restart, no start screen", pg.locator("#welcome").is_hidden() and ROOT in pg.locator("#status").inner_text())
+    pg.goto(url); expect(pg.locator("#welcome")).to_be_visible()
+    check("a folder with several projects: pick one, no folder dialog in the browser", pg.locator("#w-projects button").all_inner_texts()==["alpha\nGit repo","beta\nGit repo","notes\nfolder"]
+          and pg.locator("#w-open").is_hidden() and pg.locator("#w-back").is_hidden(), pg.locator("#w-projects button").all_inner_texts())
+    pg.locator("#w-projects button",has_text="alpha").click(); expect(pg.locator("#files li").first).to_be_visible()
+    check("folder header: name, full path as tooltip, on top of the sidebar", name(pg)=="alpha" and pg.locator("#folder-name").get_attribute("title")==ROOT+"/alpha"
+          and pg.evaluate("()=>document.getElementById('folder-row').getBoundingClientRect().bottom<=document.getElementById('branch').getBoundingClientRect().top"), pg.locator("#folder-name").get_attribute("title"))
+    check("no saved place: no file open", pg.locator("#path").inner_text()=="No file open" and pg.locator("#files-msg").is_hidden())
+    pg.click("#open-folder"); expect(pg.locator("#w-back")).to_have_text("Back to alpha"); pg.keyboard.press("Escape"); check("Escape closes the start screen", pg.locator("#welcome").is_hidden())
     check("git panel lives in sidebar", pg.locator(".side #save").count()==1 and pg.locator(".side #branch").count()==1 and pg.locator(".side #newbranch").count()==1 and pg.locator(".side #message").count()==1)
     expect(pg.locator("#branch")).to_have_value("main")
     check("branch select: main + warn", pg.locator("#branch").input_value()=="main" and "warn" in pg.locator("#branch").get_attribute("class"))
     check("the yellow warning is explained", pg.locator("#branch-warn").is_visible() and "go straight to the shared branch" in pg.locator("#branch-warn").inner_text())
-    expect(pg.locator("#sc")).to_be_visible(); expect(pg.locator("#sc-branch")).to_have_text("main")
-    check("Source Control below the file list, one line when nothing to do", pg.locator(".side #sc").is_visible() and "collapsed" in pg.locator("#sc").get_attribute("class")
-          and pg.locator("#sc-body").is_hidden() and pg.locator("#sc-sync").is_hidden() and pg.locator("#sc-branch").inner_text()=="main"
-          and pg.evaluate("()=>document.getElementById('sc').getBoundingClientRect().top>document.getElementById('files').getBoundingClientRect().top"),
-          [pg.locator("#sc").get_attribute("class"), pg.locator("#sc-sync").is_hidden(), pg.locator("#sc-body").is_hidden(), pg.locator("#sc-branch").inner_text()])
-    check("Fetch is labelled", "Fetch" in pg.locator("#fetch").inner_text() and "↑↓" in pg.locator("#fetch").get_attribute("title"))
-    ys=pg.evaluate("()=>({save:document.getElementById('save').getBoundingClientRect().top,files:document.getElementById('files').getBoundingClientRect().top,repo:document.getElementById('repo').getBoundingClientRect().top,branch:document.getElementById('branch').getBoundingClientRect().top})")
-    check("one section on top, files below", ys["repo"]<ys["branch"]<ys["save"]<ys["files"], ys)
+    expect(pg.locator("#sc-counts")).to_have_text("✓"); boxes=pg.evaluate("()=>['branch','fetch','sc-sync','save','files'].map((i)=>document.getElementById(i).getBoundingClientRect().top)")
+    check("Source Control on top: branch, fetch and push in one row, then Save, then the files", max(boxes[:3])-min(boxes[:3])<2 and boxes[0]<boxes[3]<boxes[4], boxes)
+    check("nothing to do: no change list, Push greyed out", pg.locator("#sc").is_hidden() and pg.locator("#sc-sync").is_disabled() and pg.locator("#sc-sync").inner_text()=="Push")
+    check("Fetch has a name and a tooltip", pg.locator("#fetch").get_attribute("aria-label")=="Fetch from GitHub" and "↑↓" in pg.locator("#fetch").get_attribute("title"), pg.locator("#fetch").get_attribute("aria-label"))
     groups=pg.eval_on_selector_all("#branch optgroup","els=>els.map(e=>e.label+': '+[...e.querySelectorAll('option')].map(o=>o.value).join(','))")
     check("branch groups local + GitHub-only", groups==["Local branches: main,feature/local","On GitHub, not checked out: feature/remote"] or groups==["Local branches: feature/local,main","On GitHub, not checked out: feature/remote"], groups)
     # branch switching
@@ -50,19 +50,16 @@ try:
     check("switch clears open file, branch shown", pg.locator("#path").inner_text()=="No file open" and pg.locator("#branch").input_value()=="feature/local" and "warn" not in (pg.locator("#branch").get_attribute("class") or ""))
     pg.select_option("#branch","feature/remote"); expect(pg.locator("#git-status")).to_contain_text("Switched to feature/remote")
     pg.locator("#files li",has_text="README.md").click(); expect(pg.locator("#editor")).to_contain_text("Remote branch text.")
-    check("remote-only branch checked out, now local", "feature/remote" in pg.eval_on_selector_all("#branch optgroup:first-child option","o=>o.map(x=>x.value)") and pg.locator("#branch optgroup").count()==1)
+    check("remote-only branch checked out, now local", "feature/remote" in pg.eval_on_selector_all("#branch optgroup:first-of-type option","o=>o.map(x=>x.value)") and pg.locator("#branch optgroup").count()==1)
     pg.select_option("#branch","main"); expect(pg.locator("#git-status")).to_contain_text("Switched to main")
     pg.click("#fetch"); expect(pg.locator("#git-status")).to_contain_text("Branch list and ↑↓ counts updated")
-    # add repo by cloning
-    pg.click("#add-repo"); expect(pg.locator("#clone-url")).to_be_visible(); pg.fill("#clone-url","o/gamma"); pg.click("#clone-go")
-    expect(pg.locator("#status")).to_contain_text("Cloned gamma"); check("cloned repo selected, its file listed", pg.locator("#repo").input_value()=="gamma" and pg.locator("#files li").all_inner_texts()==["gamma.md"])
-    pg.click("#add-repo"); pg.fill("#clone-url","https://evil.example.com/a/b"); pg.click("#clone-go"); expect(pg.locator("#status")).to_contain_text("Use owner/name")
-    pg.fill("#clone-url",""); pg.click("#add-repo"); check("add row toggles closed", pg.locator("#add-row").is_hidden())
+    # clone next to the other projects: the clone opens
+    pg.click("#open-folder"); pg.click("#w-clone"); pg.fill("#w-clone-url","https://evil.example.com/a/b"); pg.click("#w-clone-go"); expect(pg.locator("#w-status")).to_contain_text("Use owner/name")
+    pg.fill("#w-clone-url","o/gamma"); pg.click("#w-clone-go"); expect(pg.locator("#status")).to_contain_text("Cloned gamma")
+    check("clone opens, its file listed", name(pg)=="gamma" and pg.locator("#files li").all_inner_texts()==["gamma.md"])
     # --- local folder without Git
-    groups=pg.eval_on_selector_all("#repo optgroup","els=>els.map(e=>e.label)")
-    check("repo list groups Git repos and local folders", groups==["Git repos","Local folders"], groups)
-    pg.select_option("#repo","notes"); expect(pg.locator("#save")).to_have_text("Save"); expect(pg.locator("#files li")).to_have_count(2)
-    check("local folder: Git controls hidden, plain Save", pg.locator("#branch").is_hidden() and pg.locator("#message").is_hidden() and pg.locator("#local-note").is_visible() and pg.locator("#save").inner_text()=="Save")
+    project(pg,"notes"); expect(pg.locator("#save")).to_have_text("Save"); expect(pg.locator("#files li")).to_have_count(2)
+    check("local folder: branch, fetch and push greyed out, no commit", all(pg.locator(i).is_visible() and pg.locator(i).is_disabled() for i in ("#branch","#fetch","#sc-sync")) and pg.locator("#branch").inner_text()=="No Git" and pg.locator("#branch-warn").is_hidden() and pg.locator("#message").is_hidden() and pg.locator("#local-note").is_visible() and pg.locator("#save").inner_text()=="Save")
     pg.locator("#files li",has_text="plan.md").click(); expect(pg.locator("#editor h1")).to_have_text("Plan")
     pg.locator("#editor p").first.click(); pg.keyboard.press("End"); pg.keyboard.type(" Added.")
     expect(pg.locator("#state")).to_have_text("Unsaved changes"); pg.click("#save"); expect(pg.locator("#status")).to_have_text("Saved.")
@@ -73,12 +70,12 @@ try:
     pg.locator("#editor p").first.click(); pg.keyboard.press("End"); pg.keyboard.type(" Third."); pg.click("#save"); expect(pg.locator("#status")).to_contain_text("changed by another program")
     check("outside change not overwritten", b"Other program." in open(f"{ROOT}/notes/plan.md","rb").read() and b"Third." not in open(f"{ROOT}/notes/plan.md","rb").read())
     check("local folder: no Source Control", pg.locator("#sc").is_hidden())
-    pg.select_option("#repo","alpha"); expect(pg.locator("#sc")).to_be_visible(); expect(pg.locator("#files li",has_text="README.md")).to_be_visible()
-    check("Git repo: Git controls back, Save only saves", pg.locator("#branch").is_visible() and pg.locator("#local-note").is_hidden() and pg.locator("#save").inner_text()=="Save")
+    project(pg,"alpha"); expect(pg.locator("#branch")).to_have_value("main"); expect(pg.locator("#files li",has_text="README.md")).to_be_visible()
+    check("Git repo: Git controls back, Save only saves", pg.locator("#branch").is_enabled() and pg.locator("#fetch").is_enabled() and pg.locator("#local-note").is_hidden() and pg.locator("#save").inner_text()=="Save")
     pg.locator("#files li",has_text="README.md").click(); expect(pg.locator("#editor h1")).to_have_text("Alpha readme")
     check("render: em, list, no front matter", pg.locator("#editor em").inner_text()=="text" and pg.locator("#editor li").count()==2 and "title: Hello" not in pg.locator("#editor").inner_text())
     fs=pg.evaluate("()=>{const f=s=>getComputedStyle(document.querySelector(s)).fontSize;return {vscode:document.documentElement.classList.contains('vscode'),body:f('body'),doc:f('.ProseMirror'),src:f('#source'),path:f('#path')}}")
-    check("own text sizes outside VS Code", fs=={"vscode":False,"body":"14px","doc":"17px","src":"13.5px","path":"13px"}, fs)
+    check("own text sizes outside VS Code", fs=={"vscode":False,"body":"13px","doc":"17px","src":"13.5px","path":"13px"}, fs)
     # --- selection toolbar
     check("no toolbar without selection", pg.locator("#bubble").is_hidden())
     sel_para(pg,"Some"); expect(pg.locator("#bubble")).to_be_visible()
@@ -107,8 +104,14 @@ try:
     pg.click("#save"); expect(pg.locator("#status")).to_contain_text("Saved. Not committed yet")
     check("save wrote the file, no commit", "## New section" in open(f"{ROOT}/alpha/README.md").read() and git("alpha","rev-parse","HEAD")==head)
     expect(pg.locator("#sc-files li")).to_have_count(1)
-    check("changed file listed and checked", pg.locator("#sc-files li").inner_text().startswith("README.md") and pg.locator("#sc-files input").is_checked() and "collapsed" not in pg.locator("#sc").get_attribute("class"))
-    pg.fill("#newbranch","ui/edit"); pg.fill("#message","UI edit")
+    check("changed file listed and checked", pg.locator("#sc-files li").inner_text().startswith("README.md") and pg.locator("#sc-files input").is_checked() and pg.locator("#sc").is_visible())
+    # New branch… in the branch list: a name field in its place; Escape cancels; changes and the open file stay
+    check("the new branch is in the branch list, no field below the changes", pg.locator("#branch option").first.inner_text()=="New branch…" and pg.locator("#newbranch").is_hidden())
+    pg.select_option("#branch",label="New branch…"); expect(pg.locator("#newbranch")).to_be_focused(); check("name field takes the place of the row", pg.locator("#branch").is_hidden())
+    pg.keyboard.press("Escape"); expect(pg.locator("#branch")).to_be_visible(); check("Escape: still on main", pg.locator("#branch").input_value()=="main" and pg.locator("#newbranch").is_hidden())
+    pg.select_option("#branch",label="New branch…"); pg.keyboard.type("ui/edit"); pg.keyboard.press("Enter"); expect(pg.locator("#branch")).to_have_value("ui/edit")
+    check("new branch: made and selected, open file and change kept", git("alpha","rev-parse","--abbrev-ref","HEAD").strip()=="ui/edit" and git("alpha","rev-parse","HEAD")==head and pg.locator("#path").inner_text()=="README.md" and pg.locator("#sc-files li").count()==1)
+    pg.fill("#message","UI edit")
     pg.click("#sc-commit"); expect(pg.locator("#git-status")).to_contain_text("Committed")
     check("commit message says branch and next step", "on ui/edit" in pg.locator("#git-status").inner_text() and "Publish" in pg.locator("#git-status").inner_text(), pg.locator("#git-status").inner_text())
     readme=git("alpha","show","ui/edit:README.md")
@@ -118,7 +121,7 @@ try:
     check("not pushed by the commit", subprocess.run(["git","--git-dir","/tmp/mdtest/remotes/alpha.git","rev-parse","-q","--verify","ui/edit"],capture_output=True).returncode!=0)
     expect(pg.locator("#sc-sync")).to_have_text("Publish"); pg.click("#sc-sync"); expect(pg.locator("#git-status")).to_contain_text("Pushed ui/edit")
     check("published to the remote", "## New section" in subprocess.run(["git","--git-dir","/tmp/mdtest/remotes/alpha.git","show","ui/edit:README.md"],capture_output=True,text=True).stdout)
-    expect(pg.locator("#sc")).to_have_class("sc collapsed"); check("nothing left: one line, counts level", pg.locator("#sc-counts").inner_text()=="✓" and pg.locator("#sc-sync").is_hidden())
+    expect(pg.locator("#sc")).to_be_hidden(); check("nothing left: counts level, Push greyed out", pg.locator("#sc-counts").inner_text()=="✓" and pg.locator("#sc-sync").is_disabled())
     # --- file tree: folders first and closed, open with click or keys, indented
     rows=lambda: pg.eval_on_selector_all("#files li","els=>els.map(e=>(e.dataset.dir?'D:':'F:')+e.dataset.path)")
     check("tree: folder first, closed", rows()==["D:docs","F:README.md"] and pg.locator("#files li.folder").get_attribute("aria-expanded")=="false", rows())
@@ -235,7 +238,7 @@ try:
     pg.click("#fetch"); expect(pg.locator("#sc-sync")).to_have_text("Pull"); expect(pg.locator("#sc-counts")).to_have_text("↓1")
     pg.click("#sc-sync"); expect(pg.locator("#git-status")).to_contain_text("Pulled 1 commit")
     expect(pg.locator("#editor")).to_contain_text("From a teammate.")
-    check("pull reloads the clean open file", pg.locator("#state").inner_text()=="Saved" and pg.locator("#sc-sync").is_hidden())
+    check("pull reloads the clean open file", pg.locator("#state").inner_text()=="Saved" and pg.locator("#sc-sync").is_disabled())
     remote_edit(b"\r\nSecond remote.\r\n")
     pg.click("#fetch"); expect(pg.locator("#sc-sync")).to_have_text("Pull")
     pg.locator("#editor p",has_text="From a teammate").click(); pg.keyboard.press("End"); pg.keyboard.type(" Mine.")
@@ -244,7 +247,7 @@ try:
     check("pull keeps the user's unsaved text", "Mine." in pg.locator("#editor").inner_text() and "Second remote." not in pg.locator("#editor").inner_text()
           and "Second remote." in open(f"{ROOT}/alpha/docs/guide.md").read())
     # --- repo switch + filter
-    pg.select_option("#repo","beta"); expect(pg.locator("#files li").first).to_have_text("beta.md")
+    project(pg,"beta"); expect(pg.locator("#files li").first).to_have_text("beta.md")
     check("repo switch clears the git message", pg.locator("#git-status").is_hidden())
     # a failed push leaves a visible Push retry
     hook="/tmp/mdtest/remotes/beta.git/hooks/pre-receive"; open(hook,"w").write("#!/bin/sh\necho remote says no >&2\nexit 1\n"); os.chmod(hook,0o755)
@@ -254,17 +257,18 @@ try:
     check("failed push: message, Push retry, ahead kept", "remote says no" in pg.locator("#git-status").inner_text() and pg.locator("#sc-sync").inner_text()=="Push" and pg.locator("#sc-counts").inner_text()=="↑1", pg.locator("#git-status").inner_text())
     os.remove(hook); pg.click("#sc-sync"); expect(pg.locator("#git-status")).to_contain_text("Pushed main")
     pg.screenshot(path=os.path.join(os.environ.get("TMPDIR","/tmp"),"mde_sc.png"))
-    # --- Go to file (Ctrl+P) across repos; opening a file opens its folders
+    # --- Go to file (Ctrl+P) in the open folder; opening a file opens its folders
+    project(pg,"alpha"); expect(pg.locator("#files li.folder")).to_be_visible()
     pg.evaluate("()=>localStorage.setItem('mde.tree.alpha','[]')")
     pg.keyboard.press("Control+p"); expect(pg.locator("#quick")).to_be_visible()
     check("Ctrl+P: dialog with focus in its field", pg.evaluate("()=>document.activeElement.id")=="quick-input")
-    pg.keyboard.type("bta"); expect(pg.locator("#quick-list li .name").first).to_have_text("beta.md")
+    pg.keyboard.type("beta.md"); expect(pg.locator("#quick-note")).to_have_text("No matching file."); check("Ctrl+P: finds files of the open folder only", pg.locator("#quick-list li").count()==0)
     pg.keyboard.press("Escape"); check("Ctrl+P: Escape closes", pg.locator("#quick").is_hidden())
     pg.keyboard.press("Control+p"); pg.keyboard.type("docs guide")
-    expect(pg.locator("#quick-list li").first).to_contain_text("alpha/docs/")
-    check("Ctrl+P: words match repo/path, one result", pg.locator("#quick-list li").count()==1 and pg.locator("#quick-list li.on .name").inner_text()=="guide.md")
+    expect(pg.locator("#quick-list li").first).to_contain_text("docs")
+    check("Ctrl+P: words match the path, one result", pg.locator("#quick-list li").count()==1 and pg.locator("#quick-list li.on .name").inner_text()=="guide.md")
     pg.keyboard.press("Enter"); expect(pg.locator("#path")).to_have_text("docs/guide.md")
-    check("Ctrl+P: opens the file in the other repo", pg.locator("#repo").input_value()=="alpha" and pg.locator("#path").inner_text()=="docs/guide.md" and pg.locator("#quick").is_hidden())
+    check("Ctrl+P: opens the file", name(pg)=="alpha" and pg.locator("#path").inner_text()=="docs/guide.md" and pg.locator("#quick").is_hidden())
     check("tree: the open file's folder opens, file highlighted", pg.locator("#files li.folder").get_attribute("aria-expanded")=="true" and pg.locator("#files li.on").get_attribute("data-path")=="docs/guide.md")
     pg.keyboard.press("Control+p"); pg.mouse.click(700,500); check("Ctrl+P: click outside closes", pg.locator("#quick").is_hidden())
     # Ctrl+P is the app's (no print dialog); a second Ctrl+P keeps the text
@@ -272,26 +276,27 @@ try:
     pg.locator("#editor p").first.click(); pg.keyboard.press("Control+p"); pg.keyboard.type("gui"); pg.keyboard.press("Control+p")
     check("Ctrl+P: default prevented, second press keeps text and focus", pg.evaluate("window.__pp") is True and pg.input_value("#quick-input")=="gui" and pg.evaluate("()=>document.activeElement.id")=="quick-input" and pg.locator("#quick").is_visible())
     pg.keyboard.press("Escape"); check("Ctrl+P: Escape gives focus back to the editor", pg.evaluate("()=>!!document.activeElement.closest('#editor')"))
-    # unsaved changes: switching repo from Go to file asks first; Cancel keeps file and text
+    # unsaved changes: opening another file or folder asks first; Cancel keeps file and text
     pg.keyboard.type("Q"); expect(pg.locator("#state")).to_have_text("Unsaved changes")
     dlg["dismiss"]=True; n=len(dlg["seen"])
-    pg.keyboard.press("Control+p"); pg.keyboard.type("bta"); expect(pg.locator("#quick-list li .name").first).to_have_text("beta.md"); pg.keyboard.press("Enter")
+    pg.keyboard.press("Control+p"); pg.keyboard.type("readme"); expect(pg.locator("#quick-list li .name").first).to_have_text("README.md"); pg.keyboard.press("Enter")
     expect(pg.locator("#quick")).to_be_hidden(); dlg["dismiss"]=False
-    check("Ctrl+P: other repo with unsaved changes asks, Cancel keeps file, text and focus", len(dlg["seen"])==n+1 and "unsaved" in dlg["seen"][-1] and pg.locator("#repo").input_value()=="alpha"
+    check("Ctrl+P: other file with unsaved changes asks, Cancel keeps file, text and focus", len(dlg["seen"])==n+1 and "unsaved" in dlg["seen"][-1] and name(pg)=="alpha"
           and pg.locator("#path").inner_text()=="docs/guide.md" and pg.locator("#state").inner_text()=="Unsaved changes" and "Q" in pg.locator("#editor").inner_text() and pg.evaluate("()=>!!document.activeElement.closest('#editor')"), dlg["seen"][n:])
     pg.keyboard.press("Control+z"); expect(pg.locator("#state")).to_have_text("Saved")
     # a file name with HTML is shown as text and runs nothing (the server list is stubbed in the page)
     pg.route("**/api/files?repo=beta", lambda r: r.fulfill(json={"files":["beta.md","<img src=x onerror=window.__x=1>.md"],"branch":"main"}))
+    project(pg,"beta"); expect(pg.locator("#files li")).to_have_count(2)
     pg.keyboard.press("Control+p"); pg.keyboard.type("onerror"); expect(pg.locator("#quick-list li")).to_have_count(1)
     check("HTML in a file name: text in Go to file, nothing runs", pg.locator("#quick-list img").count()==0 and "<img" in pg.locator("#quick-list li .name").inner_text() and pg.evaluate("window.__x") is None)
-    pg.keyboard.press("Escape"); pg.select_option("#repo","beta"); expect(pg.locator("#files li")).to_have_count(2)
+    pg.keyboard.press("Escape")
     check("HTML in a file name: text in the tree, nothing runs", pg.locator("#files img").count()==0 and any("<img" in t for t in pg.locator("#files li").all_inner_texts()) and pg.evaluate("window.__x") is None)
-    pg.unroute("**/api/files?repo=beta"); pg.select_option("#repo","alpha"); expect(pg.locator("#files li[data-path='docs/guide.md']")).to_be_visible()
+    pg.unroute("**/api/files?repo=beta"); project(pg,"alpha"); expect(pg.locator("#files li[data-path='docs/guide.md']")).to_be_visible()
     # --- filter: flat list of matches with their folder, tree back when cleared
     pg.fill("#filter","guide")
     check("filter: flat list with folder path", rows()==["F:docs/guide.md"] and pg.locator("#files li .dir").inner_text()=="docs" and pg.locator("#files li.folder").count()==0, rows())
     pg.fill("#filter",""); check("filter cleared: tree back", rows()[0]=="D:docs", rows())
-    pg.select_option("#repo","beta"); expect(pg.locator("#files li").first).to_have_text("beta.md")
+    project(pg,"beta"); expect(pg.locator("#files li").first).to_have_text("beta.md")
     pg.locator("#files li",has_text="beta.md").click(); expect(pg.locator("#editor h1")).to_have_text("Beta")
     pg.fill("#filter","zzz"); check("filter hides files", pg.locator("#files li").count()==0)
     # --- settings: skins and personal instructions, kept after reload
@@ -305,7 +310,7 @@ try:
     pg.keyboard.press("Escape"); check("Escape closes settings", pg.locator("#settings").is_hidden())
     pg.reload(); expect(pg.locator("#files li").first).to_be_visible()
     expect(pg.locator("#path")).to_have_text("beta.md")
-    check("reload reopens the last repo and file in this folder", pg.locator("#repo").input_value()=="beta" and pg.locator("#editor h1").text_content()=="Beta", [pg.locator("#repo").input_value(), pg.locator("#editor h1").text_content()])
+    check("reload reopens the last project and file", name(pg)=="beta" and pg.locator("#editor h1").text_content()=="Beta", [name(pg), pg.locator("#editor h1").text_content()])
     check("skin kept after reload", pg.evaluate("()=>document.documentElement.dataset.skin")=="departure")
     pg.click("#settings-btn")
     check("choices shown after reload", pg.locator("#skins input[value=departure]").is_checked() and not pg.locator("#personal").is_checked())
@@ -324,7 +329,7 @@ try:
     pg.locator('.prov[data-p="openrouter"] button',has_text="Remove key").click(); expect(pg.locator('.prov[data-p="openrouter"]')).to_contain_text("No API key yet.")
     pg.select_option("#backend","auto"); expect(pg.locator(".prov")).to_have_count(3)
     pg.mouse.click(700,500); check("click outside closes settings", pg.locator("#settings").is_hidden())
-    if pg.locator("#repo").input_value()!="alpha": pg.select_option("#repo","alpha")
+    if name(pg)!="alpha": project(pg,"alpha")
     expect(pg.locator("#files li[data-path='docs/guide.md']")).to_be_visible(); check("tree: open folders kept after reload", pg.locator("#files li.folder").get_attribute("aria-expanded")=="true")
     pg.locator("#files li.file").first.click(); expect(pg.locator("#editor")).not_to_be_empty()
     n=len(asks); pg.click("#ask-btn"); pg.keyboard.type("x"); pg.keyboard.press("Enter")
@@ -334,29 +339,31 @@ try:
     other=[e for e in errs if "status of 400" not in e and "status of 409" not in e and "status of 404" not in e]
     check("no console/page errors (intended: one 400 for the refused clone URL, one 409 for the outside change, one 404 for the missing image)",
           not other and sum("status of 400" in e for e in errs)==1 and sum("status of 409" in e for e in errs)==1 and sum("status of 404" in e for e in errs)==1, errs)
-    # a saved place that no longer exists falls back: the repo without the file, or the first repo
-    pg.evaluate("()=>localStorage.setItem('mde.last:'+%r, JSON.stringify({repo:'beta',file:'gone.md'}))" % ROOT)
+    # a saved place that no longer exists: the folder without the file, or the start screen
+    project(pg,"beta"); expect(pg.locator("#path")).to_have_text("beta.md"); pg.evaluate("()=>localStorage.setItem('mde.last:'+%r, JSON.stringify({file:'gone.md'}))" % (ROOT+"/beta"))
     pg.reload(); expect(pg.locator("#files li").first).to_have_text("beta.md")
-    check("saved file gone: its repo opens, no file", pg.locator("#repo").input_value()=="beta" and pg.locator("#path").inner_text()=="No file open")
-    pg.evaluate("()=>localStorage.setItem('mde.last:'+%r, JSON.stringify({repo:'gone',file:'x.md'}))" % ROOT)
-    pg.reload(); expect(pg.locator("#files li").first).to_be_visible()
-    check("saved repo gone: first repo, no file", pg.locator("#repo").input_value()=="alpha" and pg.locator("#path").inner_text()=="No file open")
+    check("saved file gone: the folder opens, no file", name(pg)=="beta" and pg.locator("#path").inner_text()=="No file open")
+    # another tab opened another folder: this one is refused instead of writing to the wrong place
+    t2=b.new_page(); t2.goto(url); expect(t2.locator("#files li").first).to_be_visible(); project(t2,"notes")
+    pg.locator("#files li").first.click(); expect(pg.locator("#status")).to_contain_text("no longer open"); check("a tab with the old folder says so", True); t2.close()
     # --- start screen (desktop window): a stand-in host plays Python's folder dialog, the rest goes to the server
     w=b.new_page(viewport={"width":1300,"height":800}); werrs=[]
-    w.on("pageerror",lambda e:werrs.append(str(e))); w.on("console",lambda m: m.type=="error" and werrs.append(m.text))
+    w.on("pageerror",lambda e:werrs.append(str(e))); w.on("console",lambda m: m.type=="error" and not any(u in m.location["url"] for u in ("/api/image?","/api/files?repo=alpha")) and werrs.append(m.text+" "+m.location["url"]))  # intended: a missing image, and the late request for a folder no longer open
     w.add_init_script("""(() => {
-      const token = new URLSearchParams(location.search).get('t'); let root = null; const calls = window.__calls = [];
+      const token = new URLSearchParams(location.search).get('t'); let open = null; const root = () => open && '/tmp/mdtest/work/' + open; const calls = window.__calls = [];
       window.MDE_HOST = { desktop: true, async api(url, body) {
         calls.push([url, body || null]);
         if (url.startsWith('/api/files') && window.__hold) { const h = window.__hold; window.__hold = null; await h; }
         if (url.startsWith('/api/files') && window.__fail) throw new Error(window.__fail);
-        if (url === '/api/workspace') return { root, name: root ? 'work' : null, recent: root ? ['/tmp/mdtest/work'] : ['/tmp/mdtest/work', '/tmp/mdtest/gone'], canOpen: true };
+        if (url === '/api/workspace') return { root: root(), name: open, base: '/tmp/mdtest/work', projects: ['alpha', 'beta'].map((n) => ({ id: n, name: n, local: false })), recent: ['/tmp/mdtest/work/alpha', '/tmp/mdtest/gone'], canOpen: true };
         if (url === '/api/open') {
           if (window.__answer === 'cancel') return { cancelled: true };
           if (window.__answer === 'empty') throw new Error('No Git repos or markdown files found in /tmp/mdtest/empty');
-          root = '/tmp/mdtest/work'; return { root };
+          if (window.__answer === 'several' && !body.project) return { choose: '/tmp/mdtest/work' };
+          open = body.project || 'alpha'; body = { project: open };
         }
-        if (url === '/api/clone' && body && body.pick) { root = '/tmp/mdtest/work'; return { name: 'beta', root }; }
+        if (url === '/api/repos' && !open) return [];
+        if (url === '/api/clone' && body && body.pick) { open = 'beta'; await window.MDE_HOST.api('/api/open', { project: 'beta' }); return { name: 'beta', root: root() }; }
         const r = await fetch(url, body ? { method: 'POST', headers: { 'X-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { 'X-Token': token } });
         const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
       } };
@@ -364,7 +371,7 @@ try:
     w.goto(url+"&msg=No%20Git%20repos%20or%20markdown%20files%20found%20in%20C%3A%5Cx"); expect(w.locator("#welcome")).to_be_visible()
     check("start screen: shows first, with the reason a start folder failed", w.locator("#w-status").inner_text().startswith("No Git repos") and w.locator("#w-back").is_hidden())
     check("start screen: two actions and the recent folders", w.locator(".w-action").count()==2 and w.locator("#w-recent li").count()==2
-          and w.locator("#w-recent li").first.inner_text().startswith("work"), w.locator("#w-recent").inner_text())
+          and w.locator("#w-recent li").first.inner_text().startswith("alpha"), w.locator("#w-recent").inner_text())
     w.screenshot(path=os.path.join(os.environ.get("TMPDIR","/tmp"),"mde_welcome.png"))
     w.evaluate("window.__answer='cancel'"); w.click("#w-open"); expect(w.locator("#w-status")).to_have_text("")
     check("start screen: cancel in the dialog stays", w.locator("#welcome").is_visible())
@@ -376,26 +383,41 @@ try:
     w.evaluate("()=>{window.__release()}")
     expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#files li").first).to_be_visible()
     check("loading: message gone once files show", w.locator("#files-msg").is_hidden())
-    check("desktop: folder header shows the folder, full path as tooltip", w.locator("#folder-text").inner_text()=="work" and w.locator("#folder-name").get_attribute("title")=="/tmp/mdtest/work")
-    check("start screen: recent folder opens, Open folder button shown", w.locator("#open-folder").is_visible() and ["/api/open",{"recent":"/tmp/mdtest/work"}] in w.evaluate("window.__calls"))
-    w.click("#open-folder"); expect(w.locator("#welcome")).to_be_visible(); expect(w.locator("#w-back")).to_have_text("Back to work")
+    check("desktop: folder header shows the folder, full path as tooltip", name(w)=="alpha" and w.locator("#folder-name").get_attribute("title")=="/tmp/mdtest/work/alpha")
+    check("start screen: recent folder opens, Open folder button shown", w.locator("#open-folder").is_visible() and ["/api/open",{"recent":"/tmp/mdtest/work/alpha"}] in w.evaluate("window.__calls"))
+    w.click("#open-folder"); expect(w.locator("#welcome")).to_be_visible(); expect(w.locator("#w-back")).to_have_text("Back to alpha")
     w.keyboard.press("Escape"); expect(w.locator("#welcome")).to_be_hidden()
-    w.evaluate("window.__fail='Disk on fire'"); w.select_option("#repo","beta"); expect(w.locator("#files-msg")).to_have_text("Disk on fire")
+    w.click("#open-folder"); w.evaluate("window.__answer='several'"); w.click("#w-open"); expect(w.locator("#w-projects-head")).to_have_text("Pick one to open from work"); w.evaluate("window.__answer=''"); check("a picked folder with several projects: the list to pick from", w.locator("#welcome").is_visible())
+    w.evaluate("window.__fail='Disk on fire'"); project(w,"beta"); expect(w.locator("#files-msg")).to_have_text("Disk on fire")
     check("loading error replaces the message", "bad" in w.locator("#files-msg").get_attribute("class") and w.locator("#files li").count()==0)
     w.evaluate("window.__fail=''")
-    # a slow folder load must not overwrite a repo the user picked meanwhile
-    w.evaluate("()=>{localStorage.setItem('mde.last:/tmp/mdtest/work', JSON.stringify({repo:'alpha',file:'README.md'})); window.__hold=new Promise((r)=>{window.__release=r})}")
-    w.click("#open-folder"); w.locator("#w-recent button").first.click()
-    w.wait_for_function("()=>window.__calls.some((c)=>c[0]==='/api/files?repo=alpha') && window.__hold===null"); expect(w.locator("#files-msg")).to_have_text("Loading…")
-    w.select_option("#repo","beta"); expect(w.locator("#files li")).to_have_text(["beta.md"])
+    # a slow folder load must not overwrite the folder the user picked meanwhile
+    w.evaluate("()=>{window.__hold=new Promise((r)=>{window.__release=r})}")
+    project(w,"alpha"); w.wait_for_function("()=>window.__hold===null"); expect(w.locator("#files-msg")).to_have_text("Loading…")
+    project(w,"beta"); expect(w.locator("#files li")).to_have_text(["beta.md"])
     w.evaluate("()=>{window.__release()}"); w.wait_for_timeout(500)
-    check("late answer for the old repo is dropped: picker, files, open file and saved place stay on the new repo",
-          w.locator("#repo").input_value()=="beta" and w.locator("#files li").all_inner_texts()==["beta.md"] and w.locator("#path").inner_text()=="No file open"
-          and w.locator("#files-msg").is_hidden() and w.evaluate("()=>localStorage.getItem('mde.last:/tmp/mdtest/work')")=='{"repo":"beta","file":""}',
-          [w.locator("#repo").input_value(), w.locator("#files li").all_inner_texts(), w.locator("#path").inner_text(), w.evaluate("()=>localStorage.getItem('mde.last:/tmp/mdtest/work')")])
+    check("late answer for the old folder is dropped", name(w)=="beta" and w.locator("#files li").all_inner_texts()==["beta.md"] and w.locator("#path").inner_text()=="No file open" and w.locator("#files-msg").is_hidden(),
+          [name(w), w.locator("#files li").all_inner_texts(), w.locator("#path").inner_text()])
+    # zoom: Ctrl +, Ctrl - and Ctrl 0, kept for the next start; floating toolbar stays at the text and on screen
+    project(w,"alpha"); w.locator("#files li",has_text="README.md").click(); expect(w.locator("#editor h1")).to_be_visible()
+    w0=w.locator("#save").bounding_box()["width"]
+    for _ in range(3): w.keyboard.press("Control++")
+    expect(w.locator("#status")).to_have_text("Zoom 150 %"); check("zoom: everything larger", abs(w.locator("#save").bounding_box()["width"]/w0-1.5)<0.02, w.locator("#save").bounding_box())
+    check("zoom: page still fits the window", w.evaluate("()=>document.documentElement.scrollHeight<=innerHeight+1 && document.documentElement.scrollWidth<=innerWidth+1"))
+    w.locator("#editor p").first.click(click_count=3); expect(w.locator("#bubble")).to_be_visible()
+    bb=w.locator("#bubble").bounding_box(); pb=w.locator("#editor p").first.bounding_box()
+    check("zoom: toolbar right at the text, inside the window", bb["x"]>=0 and bb["x"]+bb["width"]<=1300 and (abs(bb["y"]+bb["height"]-pb["y"])<40 or abs(bb["y"]-pb["y"]-pb["height"])<40), (bb,pb))
+    w.reload(); expect(w.locator("#welcome")).to_be_visible(); check("zoom: kept for the next start", w.evaluate("()=>document.documentElement.style.zoom")=="1.5"); w.locator("#w-recent button").first.click(); expect(w.locator("#files li").first).to_be_visible()
+    w.keyboard.press("Control+-"); expect(w.locator("#status")).to_have_text("Zoom 125 %"); w.keyboard.press("Control+0"); expect(w.locator("#status")).to_have_text("Zoom 100 %")
+    check("zoom: Ctrl 0 resets", w.evaluate("()=>document.documentElement.style.zoom")=="")
+    pg.keyboard.press("Control++"); check("zoom: the browser keeps its own", pg.evaluate("()=>document.documentElement.style.zoom")=="")
+    # the title bar gets the colours of the bar under it, again after a change of skin
+    bars=lambda: [c[1] for c in w.evaluate("window.__calls") if c[0]=="/api/title-bar"]
+    check("title bar: colours sent at start", bars()==[{"back":"#f4f3ee","text":"#3d3c38"}], bars())
+    w.click("#settings-btn"); w.locator(".skin-opt",has_text="Dark 2026").click(); check("title bar: follows the skin", bars()[-1]["back"]=="#191a1b", bars()); w.locator(".skin-opt",has_text="Quiet").click(); w.keyboard.press("Escape")
     w.click("#open-folder"); w.click("#w-clone"); w.fill("#w-clone-url","o/beta"); w.click("#w-clone-go")
     expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#status")).to_contain_text("Cloned beta")
-    check("start screen: clone asks Python with pick and selects the new repo", w.locator("#repo").input_value()=="beta" and ["/api/clone",{"url":"o/beta","pick":True}] in w.evaluate("window.__calls"))
+    check("start screen: clone asks Python with pick and opens the new repo", name(w)=="beta" and ["/api/clone",{"url":"o/beta","pick":True}] in w.evaluate("window.__calls"))
     check("start screen: no console/page errors", not werrs, werrs)
     # --- a page of its own on the local folder: safe HTML, right click, image and table button
     open(f"{ROOT}/notes/pic one.png","wb").write(_b64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
@@ -447,7 +469,7 @@ Text.
     q=b.new_page(viewport={"width":1300,"height":800}); qerrs=[]; reqs=[]
     q.on("pageerror",lambda e:qerrs.append(str(e))); q.on("console",lambda m:m.type=="error" and qerrs.append(m.text)); q.on("dialog",lambda d:d.accept())
     q.on("request",lambda r:reqs.append(r.url))
-    q.goto(url); q.select_option("#repo","notes"); expect(q.locator("#files li",has_text="shown.md")).to_be_visible()
+    q.goto(url); project(q,"notes"); expect(q.locator("#files li",has_text="shown.md")).to_be_visible()
     def openf(name):
         if name.startswith("sub/") and q.locator("#files li[data-path='sub/new.md']").count()==0: q.locator("#files li.folder",has_text="sub").click()
         q.locator(f"#files li[data-path='{name}']").click(); expect(q.locator("#path")).to_have_text(name)

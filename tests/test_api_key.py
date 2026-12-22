@@ -39,6 +39,7 @@ def call(path, body=None):
     try:
         with urllib.request.urlopen(req, timeout=90) as r: return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"{}")
+call("/api/open", {"project": "alpha"})
 ASK = {"repo": "alpha", "path": "README.md", "messages": [{"role": "user", "text": "x"}], "selection": "", "document": "# d"}
 try:
     s, j = call("/api/ask", {**ASK, "personal": True})

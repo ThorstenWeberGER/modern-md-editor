@@ -63,6 +63,7 @@ This file has HTML and a comment. Both are saved exactly as written.
     const u = new URL(url, 'http://x');
     const name = u.pathname.split('/').pop();
     if (name === 'repos') return [{ name: 'demo-docs (sample)', branch: BR.current }];
+    if (name === 'workspace') return { root: 'demo-docs', name: 'demo-docs (sample)', base: null, projects: [], recent: [], canOpen: false };
     if (name === 'branches') return { current: BR.current, local: BR.local, remote_only: BR.remote_only };
     if (name === 'checkout') {
       const b = body.branch;
@@ -91,14 +92,16 @@ This file has HTML and a comment. Both are saved exactly as written.
       return { saved: true, local: false, version: ver(path) };
     }
     if (name === 'status') return status();
+    if (name === 'new-branch') {
+      const nb = body.name;
+      if (/\s/.test(nb)) throw new Error('Not a valid branch name. Use letters, digits, - and /, no spaces.');
+      if (BR.local.includes(nb) || BR.remote_only.includes(nb)) throw new Error(`Branch '${nb}' already exists (here or on GitHub). Pick it in the list, or use a new name.`);
+      BR.local.push(nb); BR.current = nb; SC.ahead = 0;
+      return { branch: nb };
+    }
     if (name === 'commit') {
       const paths = (body.paths || []).filter((p) => SC.changed.has(p));
       if (!paths.length) throw new Error('Pick at least one file to commit');
-      const nb = (body.new_branch || '').trim();
-      if (nb && nb !== BR.current) {
-        if (BR.local.includes(nb) || BR.remote_only.includes(nb)) throw new Error(`Branch '${nb}' already exists (here or on GitHub). Switch to it first, or pick a new name.`);
-        BR.local.push(nb); BR.current = nb; SC.ahead = 0;
-      }
       paths.forEach((p) => SC.changed.delete(p)); SC.ahead++;
       return { committed: true, sha: 'preview', branch: BR.current, count: paths.length, status: status() };
     }

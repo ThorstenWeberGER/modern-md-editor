@@ -55,7 +55,9 @@ def personal_rules_file():
     return f if f.is_file() else None
 CLONE_RE = re.compile(r"^(?:https://github\.com/|git@github\.com:)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 
-STATE = {"root": None, "token": None, "pick_folder": None, "on_open": None}  # desktop window: folder dialog, title
+# root: the one open repo or local folder. base: a folder that holds several of them, to pick from on the start screen.
+# The rest is set by the desktop window: folder dialog, window title, title bar colours.
+STATE = {"root": None, "base": None, "token": None, "pick_folder": None, "on_open": None, "title_bar": None}
 MAX_RECENT = 5
 SAVE_LOCK = threading.Lock()
 
@@ -108,11 +110,11 @@ def is_local(path):
     return not (path / ".git").exists()
 
 
-def local_md(folder, top_only=False, types=(".md",)):
+def local_md(folder, types=(".md",)):
     """Markdown files in a folder without Git (or files of other types). Skips hidden and tool folders, nested repos and links."""
     out = []
     for cur, dirs, files in os.walk(folder):
-        dirs[:] = [] if top_only else sorted(
+        dirs[:] = sorted(
             d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS and not (Path(cur) / d / ".git").exists()
             and not os.path.islink(os.path.join(cur, d)))
         for f in sorted(files):
@@ -126,50 +128,36 @@ def local_md(folder, top_only=False, types=(".md",)):
 
 def has_md(folder):
     for cur, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in SKIP_DIRS and not (Path(cur) / d / ".git").exists()]
         if any(f.lower().endswith(".md") for f in files):
             return True
     return False
 
 
-def folder_kind(root, d):
-    """'git', 'local' or None for a folder directly in the start folder (or the start folder itself)."""
-    if d == root:
-        if (root / ".git").exists():
-            return "git"
-        return "local" if any(f.is_file() and f.suffix.lower() == ".md" for f in root.iterdir()) else None
-    if not d.is_dir() or d.is_symlink() or d.name.startswith(".") or d.name in SKIP_DIRS:
-        return None
-    if (d / ".git").exists():
-        return "git"
-    return "local" if not (root / ".git").exists() and has_md(d) else None
-
-
-def discover_repos(root=None):
-    """Git repos (the start folder and its subfolders with .git) and local folders (subfolders without Git
-    that hold markdown files, and the start folder itself if it is not a repo and has markdown files)."""
-    root = root or STATE["root"]
-    if root is None:  # desktop window on the start screen
-        return {}
-    repos = {root.name: root} if folder_kind(root, root) else {}
-    for d in sorted(root.iterdir(), key=lambda x: x.name.lower()):
-        if d.name not in repos and folder_kind(root, d):
-            repos[d.name] = d
-    return repos
+def projects_in(folder):
+    """What can be opened in a folder, as {id: path}. A Git repo or a plain folder with markdown files: only itself
+    ("."). A folder with Git repos directly in it: those repos, its subfolders with markdown files, and itself if it
+    has markdown files of its own."""
+    if (folder / ".git").exists():
+        return {".": folder}
+    subs = [d for d in sorted(folder.iterdir(), key=lambda x: x.name.lower())
+            if d.is_dir() and not d.is_symlink() and not d.name.startswith(".") and d.name not in SKIP_DIRS]
+    if not any((d / ".git").exists() for d in subs):
+        return {".": folder} if has_md(folder) else {}
+    out = {d.name: d for d in subs if (d / ".git").exists() or has_md(d)}
+    if any(f.is_file() and f.suffix.lower() == ".md" for f in folder.iterdir()):
+        out["."] = folder
+    return out
 
 
 def get_repo(name):
-    """The folder for a name from /api/repos, checked without scanning every folder again."""
+    """The open repo or folder. The page names it in every call, so a tab that still shows another one is refused."""
     root = STATE["root"]
     if root is None:
         raise ApiError(409, "Open a folder first")
-    if not isinstance(name, str) or name in ("", ".", "..") or Path(name).name != name or "\\" in name:
-        raise ApiError(404, "Unknown repo")
-    if name == root.name and folder_kind(root, root):
-        return root
-    if folder_kind(root, root / name):
-        return root / name
-    raise ApiError(404, "Unknown repo")
+    if name != (root.name or str(root)):
+        raise ApiError(404, "This folder is no longer open. Click Change to open it again.")
+    return root
 
 
 def get_git_repo(name):
@@ -181,7 +169,7 @@ def get_git_repo(name):
 
 def md_files(repo):
     if is_local(repo):
-        return local_md(repo, top_only=repo == STATE["root"])
+        return local_md(repo)
     return tracked_md(repo)
 
 
@@ -210,8 +198,12 @@ def resolve_file(repo, rel):
 # ------------------------------------------------------------------ API calls
 
 def api_repos(_q):
-    return [{"name": n, "local": True} if is_local(p) else {"name": n, "branch": current_branch(p), "local": False}
-            for n, p in discover_repos().items()]
+    """The open repo or folder: a list of one, or empty on the start screen."""
+    root = STATE["root"]
+    if root is None:
+        return []
+    name = root.name or str(root)
+    return [{"name": name, "local": True} if is_local(root) else {"name": name, "branch": current_branch(root), "local": False}]
 
 
 def api_files(q):
@@ -311,6 +303,20 @@ def api_checkout(d):
         return {"branch": current_branch(repo)}
 
 
+def api_new_branch(d):
+    """Create a branch from where the repo is now and switch to it. Changed files stay as they are."""
+    repo = get_git_repo(d.get("repo", ""))
+    name = d["name"].strip() if isinstance(d.get("name"), str) else ""
+    with SAVE_LOCK:
+        if not valid_branch_name(repo, name):
+            raise ApiError(400, "Not a valid branch name. Use letters, digits, - and /, no spaces.")
+        if any(git(repo, "show-ref", "--verify", "--quiet", ref + name, check=False).returncode == 0
+               for ref in ("refs/heads/", "refs/remotes/origin/")):
+            raise ApiError(400, f"Branch '{name}' already exists (here or on GitHub). Pick it in the list, or use a new name.")
+        git(repo, "checkout", "-b", name)
+        return {"branch": name}
+
+
 def api_clone(d):
     raw = (d.get("url") or "").strip() if isinstance(d.get("url"), str) else ""
     m = CLONE_RE.match(raw)
@@ -324,9 +330,9 @@ def api_clone(d):
         if parent is None:
             return {"cancelled": True}
     else:
-        parent = STATE["root"]
+        parent = STATE["base"]  # browser mode: the folder given at start, if it holds several projects
         if parent is None:
-            raise ApiError(409, "Open a folder first")
+            raise ApiError(409, "Start the app with the folder that holds your repos to clone into it")
     dest = parent / name
     if dest.exists():
         raise ApiError(400, f"A folder named '{name}' already exists in {parent}")
@@ -342,12 +348,10 @@ def api_clone(d):
         if p.returncode != 0:
             shutil.rmtree(dest, ignore_errors=True)
             raise ApiError(400, (p.stderr or p.stdout).strip() or "git clone failed")
-    if parent != STATE["root"]:
-        return {"name": name, **open_root(parent)}
-    return {"name": name}
+    return {"name": name, **open_project(dest)}
 
 
-# ------------------------------------------------------------------ open folder (desktop window)
+# ------------------------------------------------------------------ open folder (start screen)
 
 def recent_folders(cfg):
     """The recent folders that still exist, newest first."""
@@ -363,14 +367,8 @@ def pick_folder(title):
     return Path(picked).expanduser().resolve() if picked else None
 
 
-def open_root(folder):
-    """Make folder the open folder, if it holds repos or markdown files, and put it first in the recent list."""
-    if not folder.is_dir():
-        raise ApiError(404, f"Not a folder: {folder}")
-    if not discover_repos(folder):
-        raise ApiError(400, f"No Git repos or markdown files found in {folder}")
-    STATE["root"] = folder
-    setup_ssh_batch_mode(folder)
+def remember(folder):
+    """Put a folder first in the recent list."""
     with CONFIG_LOCK:
         cfg = load_config()
         recent = [str(folder)] + [f for f in cfg["recent"] if os.path.normcase(f) != os.path.normcase(str(folder))]
@@ -380,20 +378,49 @@ def open_root(folder):
                 save_config(cfg)
             except OSError:
                 pass  # only a convenience for next time
-    if STATE.get("on_open"):
+
+
+def open_project(folder):
+    """Make one repo or local folder the open one. The desktop window also puts it first in the recent list."""
+    STATE["root"] = folder
+    setup_ssh_batch_mode(folder)
+    if STATE["pick_folder"] is not None:
+        remember(folder)
+    if STATE["on_open"]:
         STATE["on_open"](folder)
     return {"root": str(folder)}
 
 
+def open_root(folder):
+    """Open a folder. If it holds several projects, nothing opens yet: the start screen lists them to pick one."""
+    if not folder.is_dir():
+        raise ApiError(404, f"Not a folder: {folder}")
+    found = projects_in(folder)
+    if not found:
+        raise ApiError(400, f"No Git repos or markdown files found in {folder}")
+    STATE["base"] = None if list(found) == ["."] else folder
+    if len(found) > 1:
+        return {"choose": str(folder)}
+    return open_project(next(iter(found.values())))
+
+
 def api_workspace(_q):
-    root = STATE["root"]
-    return {"root": str(root) if root else None, "name": root.name if root else None,
-            "recent": recent_folders(load_config()) if STATE["pick_folder"] else [],
-            "canOpen": STATE["pick_folder"] is not None}
+    root, base, desktop = STATE["root"], STATE["base"], STATE["pick_folder"] is not None
+    return {"root": str(root) if root else None, "name": (root.name or str(root)) if root else None,
+            "base": str(base) if base else None,
+            "projects": [{"id": i, "name": p.name or str(p), "local": is_local(p)} for i, p in projects_in(base).items()]
+            if base and base.is_dir() else [],
+            "recent": recent_folders(load_config()) if desktop else [], "canOpen": desktop}
 
 
 def api_open(d):
-    """Open a folder: one of the recent folders (named by the page), else one the user picks in a folder dialog."""
+    """Open a project of the folder on the start screen (by its id), one of the recent folders (named by the page),
+    or a folder the user picks in a folder dialog."""
+    if "project" in d:
+        found = projects_in(STATE["base"]) if STATE["base"] and STATE["base"].is_dir() else {}
+        if not isinstance(d["project"], str) or d["project"] not in found:
+            raise ApiError(404, "Not in this folder")
+        return open_project(found[d["project"]])
     if STATE["pick_folder"] is None:
         raise ApiError(400, "Only the desktop window can open folders")
     if "recent" in d:
@@ -402,10 +429,23 @@ def api_open(d):
             raise ApiError(404, "Not in the recent folders")
         folder = Path(d["recent"])
     else:
-        folder = pick_folder("Choose the folder with your repos or markdown files")
+        folder = pick_folder("Choose a repo or a folder with markdown files")
         if folder is None:
             return {"cancelled": True}
     return open_root(folder)
+
+
+HEX_COLOR = re.compile(r"#[0-9a-f]{6}")
+
+
+def api_title_bar(d):
+    """The page tells the window its skin's colours, so the title bar matches. Does nothing in the browser."""
+    back, text = d.get("back"), d.get("text")
+    if not all(isinstance(c, str) and HEX_COLOR.fullmatch(c) for c in (back, text)):
+        raise ApiError(400, "Not a colour")
+    if STATE["title_bar"]:
+        STATE["title_bar"](back, text)
+    return {}
 
 
 def file_bytes(old, content):
@@ -539,31 +579,17 @@ def api_commit(d):
     message = (d.get("message") or "").strip() if isinstance(d.get("message"), str) else ""
     if not message:
         message = "Update " + paths[0] if len(paths) == 1 else f"Update {len(paths)} files"
-    new_branch = (d.get("new_branch") or "").strip() if isinstance(d.get("new_branch"), str) else ""
     with SAVE_LOCK:
         branch = current_branch(repo)
-        if new_branch and new_branch == branch:
-            new_branch = ""
-        if new_branch:
-            if not valid_branch_name(repo, new_branch):
-                raise ApiError(400, "Not a valid branch name")
-            if any(git(repo, "show-ref", "--verify", "--quiet", ref + new_branch, check=False).returncode == 0
-                   for ref in ("refs/heads/", "refs/remotes/origin/")):
-                raise ApiError(400, f"Branch '{new_branch}' already exists (here or on GitHub). "
-                                    "Switch to it first, or pick a new name.")
-        elif branch is None:
-            raise ApiError(400, "Detached HEAD: enter a new branch name to commit.")
+        if branch is None:
+            raise ApiError(400, "Detached HEAD: choose New branch in the branch list first.")
         changed = {c["path"] for c in changed_md(repo)}
         missing = [p for p in paths if p not in changed]
         if missing:
             raise ApiError(400, "No changes to commit in " + ", ".join(missing) + ". Refresh Source Control.")
-        if new_branch:
-            git(repo, "checkout", "-b", new_branch)  # keeps the changed files as they are
-            branch = new_branch
         c = git(repo, "commit", "-m", message, "--only", "--", *paths, check=False)
         if c.returncode != 0:
-            where = f"Now on branch '{branch}'" + (" (new)" if new_branch else "")
-            raise ApiError(400, f"Commit failed. {where}; your files are saved on disk, not committed. "
+            raise ApiError(400, "Commit failed. Your files are saved on disk, not committed. "
                                 + (c.stderr or c.stdout).strip())
         sha = git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
         return {"committed": True, "sha": sha, "branch": branch, "count": len(paths), "status": git_status(repo)}
@@ -576,7 +602,7 @@ def api_sync(d):
     with SAVE_LOCK:
         branch = current_branch(repo)
         if branch is None:
-            raise ApiError(400, "Detached HEAD: commit on a new branch first.")
+            raise ApiError(400, "Detached HEAD: choose New branch in the branch list first.")
         out = {"branch": branch, "pulled": 0, "pushed": False}
         up = upstream_of(repo)
         problem = tracking_problem(repo, branch, up)
@@ -1031,7 +1057,8 @@ GET_ROUTES = {"/api/repos": api_repos, "/api/files": api_files, "/api/file": api
               "/api/images": api_images,
               "/api/branches": api_branches,
               "/api/status": api_status, "/api/settings": api_settings, "/api/workspace": api_workspace}
-POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_checkout, "/api/clone": api_clone, "/api/open": api_open,
+POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_checkout, "/api/new-branch": api_new_branch, "/api/clone": api_clone, "/api/open": api_open,
+               "/api/title-bar": api_title_bar,
                "/api/commit": api_commit, "/api/sync": api_sync,
                "/api/settings": api_settings_save, "/api/settings/test": api_settings_test}
 
@@ -1179,7 +1206,37 @@ def open_at_start(first):
         open_root(folder)
     except ApiError as e:
         return e.message
+    if STATE["root"]:
+        remember(STATE["root"])
     return None
+
+
+def window_title(folder=None):
+    """Like VS Code: what is open first, then the app."""
+    return f"{folder.name or folder} - Modern MD Editor" if folder else "Modern MD Editor"
+
+
+def color_title_bar(hwnd, back, text):
+    """Windows 11: paint the window's own title bar in the app's colours, instead of the accent colour of Windows.
+    It stays the real title bar, so snapping, the menu and the buttons work as usual. Returns the result code of the
+    caption colour (0: painted). Windows 10 has no such setting and only takes over light or dark."""
+    import ctypes
+    from ctypes import wintypes
+    set_attr = ctypes.windll.dwmapi.DwmSetWindowAttribute
+    set_attr.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+
+    def put(attr, value):
+        v = ctypes.c_int(value)
+        return set_attr(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
+
+    def bgr(c):
+        return int(c[5:7] + c[3:5] + c[1:3], 16)
+
+    r, g, b = (int(back[i:i + 2], 16) for i in (1, 3, 5))
+    put(20, int(r * 299 + g * 587 + b * 114 < 128000))  # DWMWA_USE_IMMERSIVE_DARK_MODE: light or dark buttons
+    put(34, bgr(back))  # DWMWA_BORDER_COLOR
+    put(36, bgr(text))  # DWMWA_TEXT_COLOR
+    return put(35, bgr(back))  # DWMWA_CAPTION_COLOR
 
 
 def run_desktop(first, self_test=None):
@@ -1192,12 +1249,10 @@ def run_desktop(first, self_test=None):
         return False
     page = (STATIC / "index.html").resolve().as_uri()
     api = DesktopApi(page)
-    title = f"Modern MD Editor {__version__}"
     url = page
     msg = open_at_start(first)
-    if STATE["root"] is not None:
-        title += f": {STATE['root']}"
-    elif msg:
+    title = window_title(STATE["root"])
+    if msg:
         url = page + "?" + urlencode({"msg": msg})  # the start screen says why
     window = webview.create_window(title, url, js_api=api, width=1280, height=860, min_size=(760, 560),
                                    maximized=True, text_select=True)
@@ -1211,7 +1266,15 @@ def run_desktop(first, self_test=None):
         return picked[0] if isinstance(picked, (list, tuple)) else picked
 
     STATE["pick_folder"] = pick
-    STATE["on_open"] = lambda folder: window.set_title(f"Modern MD Editor {__version__}: {folder}")
+    STATE["on_open"] = lambda folder: window.set_title(window_title(folder))
+    if os.name == "nt":
+        def title_bar(back, text):
+            try:
+                color_title_bar(window.native.Handle.ToInt64(), back, text)
+            except Exception:
+                pass  # looks only: the plain title bar stays
+        STATE["title_bar"] = title_bar
+        window.events.shown += lambda: title_bar("#faf9f5", "#1f1e1c")  # until the page reports its skin
 
     def start():
         if self_test:
@@ -1219,9 +1282,10 @@ def run_desktop(first, self_test=None):
 
     storage = config_path().parent / "webview"
     try:
-        webview.start(start, private_mode=False, storage_path=str(storage))
+        webview.start(start, private_mode=False, storage_path=str(storage),
+                      icon=str(STATIC / "icon.ico") if os.name == "nt" else None)
     except Exception as e:  # no web view on this system
-        STATE["pick_folder"] = STATE["on_open"] = None
+        STATE["pick_folder"] = STATE["on_open"] = STATE["title_bar"] = None
         notify(f"No window: {e}. Using the browser instead.")
         return False
     return True
@@ -1241,14 +1305,14 @@ def desktop_self_test(window, out_file):
     for _ in range(120):
         time.sleep(0.5)
         try:
-            seen = window.evaluate_js("JSON.stringify({repos: document.querySelectorAll('#repo option').length, "
+            seen = window.evaluate_js("JSON.stringify({folder: document.getElementById('folder-text').textContent, "
                                       "files: document.querySelectorAll('#files li').length, "
                                       "fonts: [...document.fonts].filter((f) => f.status === 'loaded').length, "
                                       "protocol: location.protocol, host: !!window.MDE_HOST})")
             seen = json.loads(seen) if isinstance(seen, str) else (seen or {})
         except Exception as e:
             seen = {"error": str(e)}
-        if seen.get("repos") and seen.get("files") and seen.get("fonts"):
+        if seen.get("folder") and seen.get("files") and seen.get("fonts"):
             result = {"ok": True, **seen}
             break
         result = {"ok": False, **seen}
@@ -1276,12 +1340,12 @@ def run_server(args):
     root = Path(args.root or ".").expanduser().resolve()
     if not root.is_dir():
         raise SystemExit(f"Not a folder: {root}")
-    STATE["root"] = root
     STATE["token"] = secrets.token_urlsafe(24)
-    setup_ssh_batch_mode(root)
-    repos = discover_repos()
-    if not repos:
-        raise SystemExit(f"No Git repos or markdown files found in {root}")
+    try:
+        open_root(root)
+    except ApiError as e:
+        raise SystemExit(e.message)
+    repos = projects_in(root)
 
     server = None
     for port in range(args.port, args.port + 10):
@@ -1295,8 +1359,8 @@ def run_server(args):
 
     url = f"http://127.0.0.1:{server.server_address[1]}/static/index.html?t={STATE['token']}"
     print(f"Modern MD Editor {__version__}", flush=True)
-    git_n = [n for n, p in repos.items() if not is_local(p)]
-    local_n = [n for n, p in repos.items() if is_local(p)]
+    git_n = [p.name for p in repos.values() if not is_local(p)]
+    local_n = [p.name for p in repos.values() if is_local(p)]
     if git_n:
         print(f"Found {len(git_n)} Git repo(s): {', '.join(git_n)}", flush=True)
     if local_n:
