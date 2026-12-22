@@ -11,6 +11,16 @@
 
 Many teams keep their documents as markdown files: plain text with symbols such as `#` for a heading, often stored on GitHub. Modern MD Editor shows these files as a clean, normal document, so you can read and edit them without seeing the symbols.
 
+## Why I built this
+
+Markdown is everywhere in my work: in our repos, in my Obsidian notes, and of course it is the language of AI. I learned the `#` and the `**` and all the rest. I also tried several markdown editors, but they always felt clunky.
+
+Then came Claude Docs, and it felt just right. It has enough formatting for everyday work, and you can comment on any part of the text and ask AI to change it. That caught my attention immediately, because it changes how I work: I make some edits myself, ask for others, and get it done. Perfect teamwork with AI.
+
+Of course I wanted this in my everyday workbench, VS Code, with the tools I already have: VS Code itself and the Claude CLI with my subscription. And I was still missing a modern way to edit markdown. So I decided to build it. Here it is.
+
+*Thorsten*
+
 ## What you get
 
 - **No symbols to learn.** Select text and a toolbar appears, as in Word: bold, headings, lists, links. Or type `/` on an empty line to add a heading, list or table.
