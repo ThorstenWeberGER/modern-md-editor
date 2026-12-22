@@ -160,6 +160,28 @@ function makeContext() {
   check('a skin with its own document size still follows VS Code', skinDoc === 20, skinDoc);
   await sizes('13px', '14px');
 
+  // checklists: a checkbox in the page, plain "- [ ]" in the file, spacing kept; numbered and mixed lists stay as written
+  const edited = async (md) => {
+    doc.set('# Tasks\r\n\r\nMarker ' + md.length + '.\r\n\r\n' + md.replace(/\n/g, '\r\n'));
+    await page.locator('#editor p', { hasText: 'Marker ' + md.length + '.' }).waitFor();
+    await page.locator('#editor li p').last().click(); await page.keyboard.press('End'); await page.keyboard.type('Y');
+    await new Promise((r) => setTimeout(r, 400));
+    return doc.getText().replace(/\r\n/g, '\n').split('.\n\n')[1];
+  };
+  let out = await edited('- [x] Read\n- [ ] Join\n');
+  check('checklist shows checkboxes, no raw HTML', (await page.locator('#editor li input[type=checkbox]').count()) === 2 && (await page.locator('#editor .md-html-inline').count()) === 0);
+  check('checklist edited: file stays clean', out === '- [x] Read\n- [ ] JoinY\n', out);
+  await page.locator('#editor li input').last().click(); await new Promise((r) => setTimeout(r, 400));
+  check('ticking a box writes [x]', doc.getText().includes('- [x] Read\r\n- [x] JoinY'), doc.getText());
+  for (const [name, md, want] of [
+    ['nested', '- [ ] A\n  - [x] B\n- [x] D\n', '- [ ] A\n  - [x] B\n- [x] DY\n'],
+    ['with blank lines', '- [ ] A\n\n- [x] B\n', '- [ ] A\n\n- [x] BY\n'],
+    ['numbered', '1. [ ] A\n2. [x] B2\n', '1. [ ] A\n2. [x] B2Y\n'],
+    ['mixed', '- [ ] A\n- plain\n', '- [ ] A\n- plainY\n'],
+  ]) { out = await edited(md); check('checklist ' + name + ': only the edit changes', out === want, JSON.stringify(out)); }
+  doc.set('# Guide\r\n\r\nChanged outside.\r\n');
+  await page.locator('#editor p', { hasText: 'Changed outside.' }).waitFor();
+
   // Ask Claude through the plugin (fake claude CLI on PATH)
   const hasFake = (process.env.PATH || '').split(path.delimiter).some((d) => d === '/tmp/mdtest/bin');
   if (hasFake) {

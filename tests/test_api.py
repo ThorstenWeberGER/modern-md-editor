@@ -258,7 +258,7 @@ try:
     s, j = call("/api/ask", {"repo": "alpha", "path": "README.md", "selection": "Changed.", "document": "# Alpha\n\nChanged.",
                              "messages": [U("how could this read better?"), {"role": "claude", "text": "A or B?"}, U("use B")]})
     check("apply: reply and replacement split", s == 200 and j["text"] == "I used option B." and j["replacement"] == "**Rewritten** by fake claude", (s, j))
-    check("history sent in order", '<message from="claude">\nA or B?' in open("/tmp/mdtest/last_prompt.txt").read())
+    check("history sent in order", '<message from="assistant">\nA or B?' in open("/tmp/mdtest/last_prompt.txt").read())
     # personal Claude instructions: only the CLAUDE.md file, never hooks or MCP servers
     apply_body = {"repo": "alpha", "path": "README.md", "selection": "Changed.", "document": "# Alpha\n\nChanged.",
                   "messages": [U("how could this read better?"), {"role": "claude", "text": "A or B?"}, U("use B")]}

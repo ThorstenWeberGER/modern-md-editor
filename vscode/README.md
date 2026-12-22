@@ -26,6 +26,8 @@ To open markdown files here every time, right-click a file's tab, choose **Reope
 
 Select a passage, click **Ask AI** and say what you want, such as "shorter". The assistant answers in a side panel. It changes the text only when you ask, and every change shows as a diff with an Undo button.
 
+![VS Code with a markdown file open in Modern MD Editor: the formatted document in the middle, the AI assistant on the right](https://raw.githubusercontent.com/ThorstenWeberGER/modern-md-editor/main/docs/images/vscode.png)
+
 It works through a service you choose with the gear: Claude Code, the Anthropic API or OpenRouter. You need your own account there, and it may cost money. If one of them is already set up on your computer, the editor uses it without further setup.
 
 - **What is sent, and only when you ask:** the conversation, the passage and the file it belongs to. If you keep a personal instructions file for your AI tools, it is sent too; you can turn this off in the settings.

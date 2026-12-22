@@ -4,7 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 
 ## 1.0.3 (unreleased)
 
-- **Neutral AI wording:** the interface says "Ask AI" and "AI assistant" and shows a speech bubble instead of Claude's name and the sparkle. Settings still name the services you can connect: Claude CLI, Anthropic API and OpenRouter. How the assistant works is unchanged.
+- **Neutral AI wording:** the interface says "Ask AI" and "AI assistant" and shows a speech bubble instead of Claude's name and the sparkle. Settings still name the services you can connect: Claude CLI, Anthropic API and OpenRouter.
+- **Checklists are no longer damaged:** `- [ ] item` showed raw `<input ...>` code, and editing such a list wrote that code into the file and unticked the boxes. Checkboxes show and save correctly again, and the list keeps its spacing. Numbered lists and lists where only some items have a box keep `[ ]` as text.
+- **Neutral instruction to the AI:** the prompt says "You are an AI assistant" instead of "You are Claude", so another model used through OpenRouter does not call itself Claude.
 - **VS Code Marketplace:** the plugin has no keywords any more, and its README is shorter and names each AI service only once. Microsoft rejected 1.0.2 without naming the cause; this is a best guess.
 
 ## 1.0.2 (2026-12-21)

@@ -66,6 +66,8 @@ A key is like a password that lets the editor use your paid account. You paste i
 
 ## Use it in VS Code
 
+![VS Code with a markdown file open in Modern MD Editor: the formatted document in the middle, the AI assistant on the right](docs/images/vscode.png)
+
 1. In VS Code, open the Extensions view (`Ctrl+Shift+X`, Mac: `Cmd+Shift+X`).
 2. Search for **Modern MD Editor** and click **Install**.
 3. Open a markdown file and click **Open in Modern MD Editor** at the top right of the file (or right-click the file in the list on the left). **Reopen as Text** takes you back to the plain text.

@@ -96,12 +96,37 @@ function Slash(cb) {
 // html_block / html_inline tokens; we turn each into an empty placeholder element carrying the raw text,
 // so the HTML itself never reaches the DOM (never rendered, never run).
 const escAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const isTask = (t) => /^task-list-item\b/.test(t.attrGet('class') || '')
+const dropClass = (t) => { if (t.attrs) t.attrs = t.attrs.filter(([k]) => k !== 'class') }
+function markTasks(tokens) {
+  tokens.forEach((list, i) => {
+    if (list.type !== 'bullet_list_open' && list.type !== 'ordered_list_open') return
+    const items = []
+    for (let j = i + 1; tokens[j].level > list.level; j++) if (tokens[j].type === 'list_item_open' && tokens[j].level === list.level + 1) items.push(j)
+    const real = list.type === 'bullet_list_open' && items.every((j) => isTask(tokens[j]))
+    for (const j of items.filter((j) => isTask(tokens[j]))) {
+      const box = tokens[j + 2].children[0]
+      if (real) { box.meta = { task: true }; continue }
+      box.content = / checked=/.test(box.content) ? '[x]' : '[ ]'
+      dropClass(tokens[j])
+    }
+    if (!real) dropClass(list)
+  })
+}
 function rawHtmlSetup(md) {
   // A line break inside a paragraph is a space. tiptap-markdown deletes a "\n" that follows an inline element
   // ("**Download:**\n[Windows]" became "**Download:**[Windows]"), so emit the space ourselves.
   md.renderer.rules.softbreak = () => ' '
   md.renderer.rules.html_block = (tokens, i) => `<div data-md-html="${escAttr(tokens[i].content.replace(/\n+$/, ''))}"></div>`
-  md.renderer.rules.html_inline = (tokens, i) => `<span data-md-html-inline="${escAttr(tokens[i].content)}"></span>`
+  // The task list plugin puts its own <input> in front of "- [ ] item", also as html_inline. That one is not the
+  // author's HTML: mark it and let it through, tiptap-markdown turns it into the checkbox of a task item.
+  // Only lists where every item has a checkbox and a "-" become task lists. In numbered or mixed lists, which the
+  // editor has no node for, the "[ ]" stays as written.
+  if (!md.mdeTaskMark) { // setup runs on every parse, the rule is needed once
+    md.mdeTaskMark = true
+    md.core.ruler.push('mde-task-mark', (state) => markTasks(state.tokens))
+  }
+  md.renderer.rules.html_inline = (tokens, i) => tokens[i].meta && tokens[i].meta.task ? tokens[i].content : `<span data-md-html-inline="${escAttr(tokens[i].content)}"></span>`
 }
 const HtmlBlock = Node.create({
   name: 'htmlBlock',
@@ -190,6 +215,13 @@ function makeImage(imageUrl) {
   })
 }
 
+// Task lists keep their spacing like the other lists do (tiptap-markdown's tightLists covers only those two).
+const TightTaskList = TaskList.extend({
+  addAttributes() {
+    return { tight: { default: true, parseHTML: (el) => el.getAttribute('data-tight') === 'true' || !el.querySelector('p'), renderHTML: (a) => (a.tight ? { 'data-tight': 'true' } : {}) } }
+  },
+})
+
 function create(el, opts) {
   opts = opts || {}
   const editor = new Editor({
@@ -200,7 +232,7 @@ function create(el, opts) {
       // string turns into a range without "/"). Allow every link except script-like schemes.
       Link.configure({ openOnClick: false, isAllowedUri: (url) => !/^(?:javascript|vbscript|data):/i.test((url || '').replace(/[\u0000-\u0020\u00a0\u1680\u180e\u2000-\u2029\u205f\u3000]/g, '')) }),
       Table, TableRow, TableHeader, TableCell,
-      TaskList, TaskItem.configure({ nested: true }),
+      TightTaskList, TaskItem.configure({ nested: true }),
       HtmlBlock, HtmlInline, makeImage(opts.imageUrl),
       // html: true lets markdown-it recognise HTML; HtmlBlock/HtmlInline keep it as raw text.
       Markdown.configure({ html: true, bulletListMarker: '-', tightLists: true, linkify: false }),

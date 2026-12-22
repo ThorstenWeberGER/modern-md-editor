@@ -8,7 +8,6 @@ Open items, newest first. Each one goes into `SPEC.md` before it is built.
   - After the week: write to VSMarketplace@microsoft.com again, list these changes and ask which policy section is meant.
   - When cleared: set the date of 1.0.3 in `CHANGELOG.md`, tag `v1.0.3`, then fill in the result in `docs/publishing-vscode-marketplace.md`.
   - Optional: also publish to Open VSX (Cursor, VSCodium): needs the secret `OVSX_PAT` and the namespace, see the guide.
-- **New screenshot of the plugin in VS Code.** `docs/images/vscode.png` still shows the old "Ask Claude" wording, so both READMEs no longer use it. Take a new one in real VS Code and put it back.
 - **Done in 1.0.3: neutral AI wording instead of Claude branding.** "Ask AI", "AI assistant" and a speech bubble. Settings keep the real names of the services.
 
 - **One folder at a time instead of several repos side by side.** We do not want several repos connected at the same time. The app works on one repo or one local folder; you only switch between them (Change). Take out the option to add a repo or folder (Clone into the open folder, the repo list with several entries), and keep Open folder, Clone Git repo and Recent on the start screen.
