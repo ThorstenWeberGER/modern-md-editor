@@ -2,6 +2,13 @@
 
 Open items, newest first. Each one goes into `SPEC.md` before it is built.
 
+- **Format bar also opens with a right click.** Today it appears only when text is selected. A right click in the document opens the same bar at the cursor, also with nothing selected, so the new image and table buttons below can be used on an empty line.
+- **Image button in the format bar.** Inserts an image that is already in the repo or folder.
+  - Wanted: the button inserts `![alt](path)` and puts the cursor in the path. While you type, a list suggests the folders and image files found in the repo, as VS Code does for paths. Same rules as for showing images: only inside the repo or folder, no hidden folders, image files only.
+  - If that is too much work: the button only inserts `![alt](path)` to fill in by hand.
+- **Table button in the format bar.** Inserts a table of three by three cells, each filled with `x` as a placeholder. The slash menu already inserts an empty 3 x 3 table with a header row; reuse that.
+- **Show HTML as formatted content.** Today HTML in a file shows as a grey box with its raw text. It should show the way GitHub shows it, for example `<details>`, `<kbd>` or a centred image. The file must still be saved exactly as written.
+  - To decide first: `SPEC.md` says HTML is never run or rendered, as a protection against harmful code in a file. Showing it needs a fixed list of safe tags, and never scripts. Changing that rule needs the owner's OK.
 - **VS Code Marketplace: rejected, one week cooldown (reply seen 22 Dec 2026).** The scan refused 1.0.0 and 1.0.2 as "suspicious content". Support reviewed it: the content "does not align with the VS Marketplace policy", without naming a rule. They ask for a cooldown of one week, then a new request.
   - Until support answers again: no upload and no `v*` tag (a tag publishes).
   - Changed for 1.0.3 (a guess, the cause is unknown): no keywords, shorter plugin README, each AI service named once, neutral AI wording in the interface.
