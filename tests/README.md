@@ -9,7 +9,7 @@ bash tests/setup_repos.sh
 python tests/test_api_key.py       # Anthropic API and OpenRouter against fake servers, saved keys, connection test
 bash tests/setup_repos.sh          # reset again, the UI test changes the repos
 pip install playwright && playwright install chromium
-python tests/test_ui.py            # browser: layout, toolbar, slash menu, Ask Claude, settings, save, branches, clone
+python tests/test_ui.py            # browser: layout, toolbar, slash menu, Ask AI, settings, save, branches, clone
 node vscode/build.js
 PATH=/tmp/mdtest/bin:$PATH node vscode/test/test_vscode.js   # plugin with a stand-in for VS Code, webview in Chromium
 node vscode/test/test_cli.js       # plugin starts the claude CLI correctly (runs on Windows, macOS and Linux in CI)

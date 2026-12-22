@@ -1,4 +1,4 @@
-![Modern MD Editor, for handbooks, notes and guides: write like in Word, select a sentence and ask Claude about it. Claude changes it only when you say so.](docs/hero-banner.png)
+![Modern MD Editor, for handbooks, notes and guides: write like in Word, select a sentence and ask AI about it. It changes only when you say so.](docs/hero-banner.png)
 
 # Modern MD Editor
 
@@ -7,36 +7,36 @@
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=thorstenweberger.modern-md-editor)
 [![MIT licence](https://img.shields.io/github/license/ThorstenWeberGER/modern-md-editor)](LICENSE)
 
-**Write and improve your handbooks, notes and guides like in Word, with Claude at your side. Select a sentence, ask Claude about it, and Claude knows exactly which words you mean.**
+**Write and improve your handbooks, notes and guides like in Word, with an AI assistant at your side. Select a sentence, ask about it, and the assistant knows exactly which words you mean.**
 
 Many teams keep their documents as markdown files: plain text with symbols such as `#` for a heading, often stored on GitHub. Modern MD Editor shows these files as a clean, normal document, so you can read and edit them without seeing the symbols.
 
 ## What you get
 
 - **No symbols to learn.** Select text and a toolbar appears, as in Word: bold, headings, lists, links. Or type `/` on an empty line to add a heading, list or table.
-- **Ask Claude about the exact sentence you mean.** Select it, click **Ask Claude** and write what you want, such as "make this shorter" or "is this clear to a new colleague?". No copying text into a chat window, no explaining where it is in the file. It works like a comment in a shared document, except Claude answers and can make the edit for you.
-- **Nothing changes unless you say so.** Claude suggests and explains. It only rewrites when you tell it to. Every change shows like tracked changes in Word, and one click undoes it.
-- **Uses your writing rules, if you have them.** If you already gave Claude your own writing rules in Claude Code, one setting makes it follow them here too.
-- **Free, and works offline.** The editor costs nothing; Claude may cost money, depending on how you connect it (see [Get it](#get-it)). You can write, format and save without internet; only Claude and uploading to GitHub need a connection.
+- **Ask AI about the exact sentence you mean.** Select it, click **Ask AI** and write what you want, such as "make this shorter" or "is this clear to a new colleague?". No copying text into a chat window, no explaining where it is in the file. It works like a comment in a shared document, except an AI assistant answers and can make the edit for you.
+- **Nothing changes unless you say so.** The assistant suggests and explains. It only rewrites when you tell it to. Every change shows like tracked changes in Word, and one click undoes it.
+- **Uses your writing rules, if you have them.** If you already keep writing rules for Claude Code, one setting makes the assistant follow them here too.
+- **Free, and works offline.** The editor costs nothing; the AI service may cost money, depending on how you connect it (see [Get it](#get-it)). You can write, format and save without internet; only the assistant and uploading to GitHub need a connection.
 
-![A sentence selected in the document, with the toolbar above it: bold, italic, strikethrough, code, link, headings, lists, quote and Ask Claude](docs/images/toolbar.png)
+![A sentence selected in the document, with the toolbar above it: bold, italic, strikethrough, code, link, headings, lists, quote and Ask AI](docs/images/toolbar.png)
 
 ## How it works
 
 1. **Select text.** The toolbar appears above it.
-2. **Format it or ask about it.** The buttons change the look right away. **Ask Claude** opens a conversation about that passage in the panel on the right. Claude reads the passage and the rest of the file, so it knows the context.
-3. **Decide together.** Claude explains, asks back or offers a few versions. Say "use B" and it puts that version into your document. Removed words show crossed out, new words marked, with an **Undo** button.
+2. **Format it or ask about it.** The buttons change the look right away. **Ask AI** opens a conversation about that passage in the panel on the right. The assistant reads the passage and the rest of the file, so it knows the context.
+3. **Decide together.** The assistant explains, asks back or offers a few versions. Say "use B" and it puts that version into your document. Removed words show crossed out, new words marked, with an **Undo** button.
 
-![The editor: files on the left, the document in the middle, a conversation with Claude on the right with a marked change and an Undo button](docs/images/editor.png)
+![The editor: files on the left, the document in the middle, a conversation with the assistant on the right with a marked change and an Undo button](docs/images/editor.png)
 
 When you are done, save. If your files live on GitHub, you can upload your changes from inside the editor, without typing any commands (see [Saving to GitHub](#saving-to-github)).
 
 ## Is it safe?
 
 - **Your files stay on your computer.** The editor runs only on your own machine. Nobody else on the network can open it.
-- **Claude sees only what you send.** It gets the passage you selected and the file it belongs to, nothing else from your computer.
-- **Claude never edits on its own.** Text changes only when you ask, and you can always undo.
-- **Your Claude key is locked away.** If you connect Claude with a key (see below), it is stored in your computer's own password safe, never in a plain file.
+- **The assistant sees only what you send.** It gets the passage you selected and the file it belongs to, nothing else from your computer.
+- **The assistant never edits on its own.** Text changes only when you ask, and you can always undo.
+- **Your key is locked away.** If you connect an AI service with a key (see below), it is stored in your computer's own password safe, never in a plain file.
 - **A save touches one file only.** It never overwrites a teammate's copy on GitHub. If another program changed that file in the meantime, the editor stops and tells you, so nothing gets lost.
 
 ## Get it
@@ -46,22 +46,20 @@ There are two ways to use it. Both look and work the same.
 - **In VS Code (recommended).** VS Code is Microsoft's free editor, which many teams already use for their GitHub projects. The editor installs into it in a few clicks. See [Use it in VS Code](#use-it-in-vs-code).
 - **As an app of its own** for Windows, Mac and Linux, if you do not use VS Code. See [Use it as an app](#use-it-as-an-app).
 
-Either way, you also need one way to reach Claude:
+Either way, you also need one AI service:
 
 - [Claude Code](https://claude.com/claude-code), Claude's tool for your computer. It signs in with a paid Claude plan (Pro or Max). Pick this if you already pay for Claude.
 - An Anthropic key from [console.anthropic.com](https://console.anthropic.com), Claude's maker. You pay per use.
 - An OpenRouter key from [openrouter.ai](https://openrouter.ai), a service that sells access to many AI models with one account. You pay per use.
 
-A key is like a password that lets the editor use your paid Claude account. You paste it once in Settings (the gear icon at the top).
+A key is like a password that lets the editor use your paid account. You paste it once in Settings (the gear icon at the top).
 
 ## Use it in VS Code
-
-![VS Code with a markdown file open in Modern MD Editor: the formatted document in the middle, the conversation with Claude on the right](docs/images/vscode.png)
 
 1. In VS Code, open the Extensions view (`Ctrl+Shift+X`, Mac: `Cmd+Shift+X`).
 2. Search for **Modern MD Editor** and click **Install**.
 3. Open a markdown file and click **Open in Modern MD Editor** at the top right of the file (or right-click the file in the list on the left). **Reopen as Text** takes you back to the plain text.
-4. Click the gear at the top of the editor and connect Claude.
+4. Click the gear at the top of the editor and connect an AI service.
 
 VS Code saves the file. To upload your changes to GitHub, use VS Code's Source Control view (the branch icon in the bar on the far left).
 
@@ -88,7 +86,7 @@ VS Code saves the file. To upload your changes to GitHub, use VS Code's Source C
    [Linux](https://github.com/ThorstenWeberGER/modern-md-editor/releases/latest/download/modern-md-editor-linux)
 2. **Start it.** On Windows, double-click the file. Windows may warn you the first time, because the file is not yet signed by a known publisher: click "More info", then "Run anyway". On Mac and Linux, see the steps below.
 3. **Pick your folder.** The first time, a start screen lets you open a folder with your documents, or download a project from GitHub. Next time the app opens where you left off.
-4. **Edit.** Pick a file on the left and start writing. Click the gear at the top to connect Claude.
+4. **Edit.** Pick a file on the left and start writing. Click the gear at the top to connect an AI service.
 
 On Windows the editor opens in a window of its own; on Mac and Linux it opens in your browser. To stop it, close the window (Mac and Linux: the terminal it runs in).
 
@@ -140,8 +138,8 @@ Click the gear icon at the top.
 |---|---|
 | **Look** | Switches between the eight designs. |
 | **AI connection** | Choose Claude Code, Anthropic or OpenRouter, or let the editor pick. **Test connection** checks that it works. |
-| **Key and model** | Paste your key here. The model is the Claude version to use; the default is fine. |
-| **Use my Claude instructions** | If you use Claude Code with your own writing rules, Claude follows them here too. |
+| **Key and model** | Paste your key here. The model is the AI version to use; the default is fine. |
+| **Use my Claude instructions** | If you use Claude Code with your own writing rules, the assistant follows them here too. |
 
 ## Words used here
 
@@ -158,7 +156,7 @@ Click the gear icon at the top.
 ## Good to know
 
 - **Edited paragraphs may be tidied.** Parts you do not touch are saved exactly as they were. A paragraph, list or table you change is saved in one tidy style, for example a paragraph spread over several lines becomes one line.
-- **Conversations with Claude are not kept.** They disappear when you open another file.
+- **Conversations with the assistant are not kept.** They disappear when you open another file.
 - **Merging is not built in.** If you and a teammate changed the same project at the same time, the editor shows "Diverged". Combine the two in GitHub Desktop, then click **Fetch** in the editor so it sees the result.
 - **A "Connect to GitHub" window may pop up.** It comes from Git, not from the editor, when Git needs your GitHub login. Sign in once. If a second window stays open after "Authentication Succeeded", close it. In VS Code, turning off the setting **Git: Autofetch** stops it from appearing at start.
 - **Version 1.0.** It works and is tested. The Windows and Mac apps are tested automatically, not yet by hand on each system. What changed in each version is in the [changelog](CHANGELOG.md).

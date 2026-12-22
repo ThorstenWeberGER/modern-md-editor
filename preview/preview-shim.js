@@ -1,4 +1,4 @@
-// Preview only: replaces the local server with sample files and the platform's Ask Claude.
+// Preview only: replaces the local server with sample files and the platform's Claude.
 (() => {
   const FILES = {
     'README.md': `---
@@ -7,7 +7,7 @@ owner: data team
 ---
 # Team handbook
 
-Welcome to the **data team** handbook. This page is *sample content* for the preview, so feel free to select a sentence and ask Claude to make it shorter.
+Welcome to the **data team** handbook. This page is *sample content* for the preview, so feel free to select a sentence and ask AI to make it shorter.
 
 ## How we work
 
@@ -109,10 +109,10 @@ This file has HTML and a comment, so it opens in Markdown mode.
       const msgs = Array.isArray(body.messages) ? body.messages : [];
       if (!msgs.length || msgs[msgs.length - 1].role !== 'user' || !msgs[msgs.length - 1].text.trim()) throw new Error('Write a message first');
       const sample = window.claude && await window.claude.use('sample');
-      if (!sample) throw new Error('Ask Claude is not available in this view.');
+      if (!sample) throw new Error('Ask AI is not available in this view.');
       const r = await sample(buildPrompt(body.path, msgs, body.selection || '', body.document || ''), { cache: false });
       const out = splitReply(r.text || '');
-      if (!out.text) throw new Error('Claude returned an empty answer');
+      if (!out.text) throw new Error('The assistant returned an empty answer');
       return out;
     }
     throw new Error('Not available in the preview');

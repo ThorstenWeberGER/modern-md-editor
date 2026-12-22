@@ -195,7 +195,7 @@ try:
         if held: break
         pg.wait_for_timeout(50)
     pg.locator("#editor p",has_text="Second").click(); pg.keyboard.press("Home"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("ArrowRight"); pg.keyboard.type("!")
-    held[0].continue_(); expect(pg.locator(".thread.on .error")).to_contain_text("changed while Claude")
+    held[0].continue_(); expect(pg.locator(".thread.on .error")).to_contain_text("changed while the assistant")
     pg.unroute("**/api/ask")
     check("stale reply changes nothing, shows it as not applied", " ".join(pg.locator("#editor .ask-target.on").all_inner_texts())=="Se!cond paragraph." and pg.locator(".thread.on .change.orphan").count()==1, pg.locator("#editor").inner_text())
     pg.locator(".thread.on .t-close").click(); expect(pg.locator("#threads .thread")).to_have_count(1)

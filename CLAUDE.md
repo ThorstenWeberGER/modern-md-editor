@@ -1,6 +1,6 @@
 # Modern MD Editor: working rules
 
-A markdown editor for Git repos and plain folders with a Claude panel. Three ways to run it: local app (`md_editor.py`), executables (Nuitka) and a VS Code plugin (`vscode/`). Read `SPEC.md` first.
+A markdown editor for Git repos and plain folders with an AI panel. Three ways to run it: local app (`md_editor.py`), executables (Nuitka) and a VS Code plugin (`vscode/`). Read `SPEC.md` first.
 
 ## Rules
 - **Spec first.** Change `SPEC.md` before code. Stay inside the spec. Update `SPEC.md` and `README.md` with every change.

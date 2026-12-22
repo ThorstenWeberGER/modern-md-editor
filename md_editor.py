@@ -6,7 +6,7 @@ Usage: python md_editor.py [FOLDER]                 own window (needs pywebview;
        python md_editor.py FOLDER --no-browser      local server only (tests)
 See SPEC.md for scope and rules. Python 3.8+. Standard library only, except pywebview for the window.
 """
-__version__ = "1.0.2"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
+__version__ = "1.0.3"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
 
 import argparse
 import base64
@@ -1012,13 +1012,13 @@ def api_ask(d):
     if not isinstance(selection, str) or not isinstance(document, str):
         raise ApiError(400, "selection and document must be text")
     if len(document) + len(selection) + sum(len(m["text"]) for m in messages) > MAX_ASK_CHARS:
-        raise ApiError(413, "File and thread are too large for Ask Claude. Close the thread and start a new one.")
+        raise ApiError(413, "File and thread are too large for Ask AI. Close the thread and start a new one.")
     prompt = build_prompt(d["path"], messages, selection, document)
     rules_file = personal_rules_file() if d.get("personal") is True else None
     text = run_backend(prompt, rules_file)
     reply, replacement = split_reply(text)
     if not reply:
-        raise ApiError(502, "Claude returned an empty answer")
+        raise ApiError(502, "The assistant returned an empty answer")
     return {"text": reply, "replacement": replacement}
 
 

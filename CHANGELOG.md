@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release was a pre-release.
 
+## 1.0.3 (unreleased)
+
+- **Neutral AI wording:** the interface says "Ask AI" and "AI assistant" and shows a speech bubble instead of Claude's name and the sparkle. Settings still name the services you can connect: Claude CLI, Anthropic API and OpenRouter. How the assistant works is unchanged.
+- **VS Code Marketplace:** the plugin has no keywords any more, and its README is shorter and names each AI service only once. Microsoft rejected 1.0.2 without naming the cause; this is a best guess.
+
 ## 1.0.2 (2026-12-21)
 
 - **Release:** the Marketplace publish no longer waits for the executables and the GitHub release, only for the tests and the plugin. The 1.0.1 release run waited hours for a free macOS runner and was cancelled; 1.0.1 has a tag but no release. The plugin is the same as in 1.0.1.

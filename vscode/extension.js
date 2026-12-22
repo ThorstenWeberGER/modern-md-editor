@@ -1,4 +1,4 @@
-// Modern MD Editor for VS Code: opens markdown files in the formatted editor with the Claude panel.
+// Modern MD Editor for VS Code: opens markdown files in the formatted editor with the AI panel.
 // VS Code owns the file: the webview hands every change to the TextDocument, and VS Code saves, commits and pushes.
 'use strict';
 const vscode = require('vscode');
@@ -127,12 +127,12 @@ class EditorProvider {
     const selection = typeof d.selection === 'string' ? d.selection : '';
     const doc = typeof d.document === 'string' ? d.document : '';
     if (doc.length + selection.length + messages.reduce((n, m) => n + m.text.length, 0) > MAX_ASK_CHARS) {
-      throw new B.BackendError('File and thread are too large for Ask Claude. Close the thread and start a new one.');
+      throw new B.BackendError('File and thread are too large for Ask AI. Close the thread and start a new one.');
     }
     const prompt = buildPrompt(relPath, messages, selection, doc);
     const rules = d.personal === true ? B.personalRulesFile() : null;
     const out = splitReply(await B.runBackend(await this.settingsCfg(), prompt, rules));
-    if (!out.text) throw new B.BackendError('Claude returned an empty answer');
+    if (!out.text) throw new B.BackendError('The assistant returned an empty answer');
     return out;
   }
 

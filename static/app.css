@@ -1,5 +1,5 @@
-/* Modern MD Editor. Look: quiet, warm neutrals with soft contrast (in the spirit of Claude's own UI).
-   Colour appears in three small places only: the Claude mark, highlighted passages, and diffs. */
+/* Modern MD Editor. Look: quiet, warm neutrals with soft contrast.
+   Colour appears in three small places only: the AI mark, highlighted passages, and diffs. */
 @font-face { font-family: "Schibsted Grotesk"; font-style: normal; font-weight: 400 900; font-display: swap;
   src: url(fonts/schibsted-grotesk-latin-wght-normal.woff2) format("woff2"); }
 @font-face { font-family: "Literata"; font-style: normal; font-weight: 200 900; font-display: swap;
@@ -20,7 +20,7 @@
   --ink-soft: #63615a;
   --btn: #2b2a27;         /* primary button */
   --btn-hi: #3d3c38;
-  --clay: #c2613f;        /* the Claude mark, used sparingly */
+  --clay: #c2613f;        /* the AI mark, used sparingly */
   --mark: #f7ead9;        /* passage under discussion */
   --mark-on: #f1d9bd;
   --mark-line: #dcae84;
@@ -29,7 +29,7 @@
   --err: #a23b2c;
   --warn-line: #ecdcb4;
   --btn-ink: #ffffff;     /* text on primary buttons and the toolbar */
-  --btn-icon: #f0b49c;    /* the Claude mark on a primary button */
+  --btn-icon: #f0b49c;    /* the AI mark on a primary button */
  
   --focus: #8f8c83;
   --ins: #e4efe1; --ins-ink: #2d5a34; --del: #f6e4e0; --del-ink: #8c3a2f;
@@ -161,7 +161,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
   font: 13.5px/1.65 var(--mono); background: var(--panel); }
 #source:focus { outline: none; }
 
-/* ---- Right panel: Claude threads */
+/* ---- Right panel: AI threads */
 .claude { width: 360px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--rail); border-left: 1px solid var(--line); }
 .claude-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; }
 .claude-head strong { font: var(--head-weight) 16px var(--head); letter-spacing: var(--head-track); text-transform: var(--head-case); font-stretch: var(--head-stretch); }

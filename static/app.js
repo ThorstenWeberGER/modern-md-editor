@@ -238,13 +238,13 @@
     if (!S.dirty && !n) return true;
     const parts = [];
     if (S.dirty) parts.push('You have unsaved changes. They will be lost.');
-    if (n) parts.push(n + ' Claude thread' + (n > 1 ? 's' : '') + ' will close.');
+    if (n) parts.push(n + ' AI thread' + (n > 1 ? 's' : '') + ' will close.');
     return confirm(parts.join(' ') + ' Continue?');
   }
   function confirmThreads(what) {
     const n = S.threads.length;
     if (!n) return true;
-    if (!confirm(what + ' closes ' + n + ' Claude thread' + (n > 1 ? 's' : '') + '. Continue?')) return false;
+    if (!confirm(what + ' closes ' + n + ' AI thread' + (n > 1 ? 's' : '') + '. Continue?')) return false;
     clearThreads();
     return true;
   }
@@ -652,7 +652,7 @@
     clearThreads();
     showContent(content);
     renderState();
-    if (hadThreads) showNotice('The file changed outside this editor, so the Claude threads were closed.');
+    if (hadThreads) showNotice('The file changed outside this editor, so the AI threads were closed.');
   }
 
   // ---- save: writes the file only (in repos too). Commit and push live in Source Control.
@@ -913,14 +913,14 @@
     return false;
   }
 
-  // ---- Claude threads (right panel). Live only while the file is open.
+  // ---- AI threads (right panel). Live only while the file is open.
   function el(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text !== undefined) n.textContent = text;
     return n;
   }
-  // Claude's replies: plain text with **bold** and `code` shown, everything else literal (no HTML).
+  // The assistant's replies: plain text with **bold** and `code` shown, everything else literal (no HTML).
   function richText(text) {
     const box = el('div', 'msg-text');
     for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/)) {
@@ -1038,13 +1038,13 @@
       if (r.replacement) {
         if (before === null) {
           msg.orphan = r.replacement;
-          t.error = 'The passage was deleted, so Claude could not change it. Its suggestion is shown above.';
+          t.error = 'The passage was deleted, so the assistant could not change it. Its suggestion is shown above.';
         } else if (passageNow(t) !== before || !putPassage(t, r.replacement)) {
           msg.orphan = r.replacement;
-          t.error = 'The passage changed while Claude was answering, so nothing was changed. Ask again to apply it.';
+          t.error = 'The passage changed while the assistant was answering, so nothing was changed. Ask again to apply it.';
         } else {
           msg.change = { before, after: r.replacement };
-          setStatus('Claude changed the document. Save when you are ready.');
+          setStatus('The assistant changed the document. Save when you are ready.');
         }
       }
     } catch (e) {
@@ -1055,7 +1055,7 @@
     }
   }
   function undoChange(t, msg) {
-    if (passageNow(t) !== msg.change.after) { t.error = 'The passage changed after Claude edited it, so Undo is not possible. Use Ctrl+Z in the editor.'; renderThreads(); return; }
+    if (passageNow(t) !== msg.change.after) { t.error = 'The passage changed after the assistant edited it, so Undo is not possible. Use Ctrl+Z in the editor.'; renderThreads(); return; }
     putPassage(t, msg.change.before);
     msg.change.undone = true;
     t.messages.push({ role: 'user', text: '(I undid your change.)' });
@@ -1104,7 +1104,7 @@
         }
         card.appendChild(box);
       }
-      if (t.busy) card.appendChild(el('div', 'msg from-claude thinking', 'Claude is thinking…'));
+      if (t.busy) card.appendChild(el('div', 'msg from-claude thinking', 'Thinking…'));
       if (on && t.error) card.appendChild(el('p', 'error', t.error));
       if (on) {
         if (!t.messages.length) {
@@ -1113,8 +1113,8 @@
           card.appendChild(chips);
         }
         const form = el('div', 'composer');
-        const ta = el('textarea'); ta.rows = 2; ta.value = t.draft; ta.setAttribute('aria-label', 'Message to Claude');
-        ta.placeholder = t.messages.length ? 'Reply, or tell Claude which option to use' : 'Ask about this passage or say what to change';
+        const ta = el('textarea'); ta.rows = 2; ta.value = t.draft; ta.setAttribute('aria-label', 'Message to the assistant');
+        ta.placeholder = t.messages.length ? 'Reply, or say which option to use' : 'Ask about this passage or say what to change';
         ta.oninput = () => { t.draft = ta.value; };
         ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(t, ta.value); } };
         const go = el('button', 'accent send', 'Send'); go.type = 'button'; go.disabled = t.busy; go.onclick = () => send(t, ta.value);

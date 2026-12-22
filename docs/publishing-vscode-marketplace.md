@@ -194,7 +194,7 @@ Without `OVSX_PAT` the workflow skips Open VSX.
 | Policy expired | Private repository, no run within 48 hours of creating the policy | Reopen the policy, run again |
 | Publisher not found or not allowed | `publisher` in `package.json` differs from the publisher ID | Make them equal |
 | Version already exists | That version was published before | Raise the version, tag again |
-| `Your extension has suspicious content. Please fix your extension metadata, or contact support` | The Marketplace's automatic content scan. Sign-in worked; the package was refused. The message names no reason. Many new publishers hit it in 2026 (issues in github.com/microsoft/vsmarketplace) | Email VSMarketplace@microsoft.com from the publisher's account: publisher, extension ID, version, time of the attempt, link to the source. Microsoft answers every GitHub issue about it with that address. Changing metadata blindly costs a version per try; for this project, removing "Claude" from the metadata did not help |
+| `Your extension has suspicious content. Please fix your extension metadata, or contact support` | The Marketplace's automatic content scan. Sign-in worked; the package was refused. The message names no reason. Many new publishers hit it in 2026 (issues in github.com/microsoft/vsmarketplace) | Email VSMarketplace@microsoft.com from the publisher's account: publisher, extension ID, version, time of the attempt, link to the source. Microsoft answers every GitHub issue about it with that address. Do not keep retrying: one publisher reported a blocked account after repeated refusals. A refused version number can be used again (reported by another developer, not tested here). For this project, removing "Claude" from the description and keywords did not help |
 | Open VSX skipped after a Marketplace error | Default step condition `success()` | `if: ${{ !cancelled() && ... }}` |
 
 ## Verification
@@ -212,7 +212,7 @@ Without `OVSX_PAT` the workflow skips Open VSX.
 | Policy | Release workflow, GitHub Actions, `ThorstenWeberGER` / `modern-md-editor` / `build.yml`, no environment |
 | Publishing job | `marketplace` in [build.yml](../.github/workflows/build.yml), after the tests and the plugin build only |
 | Open VSX | secret `OVSX_PAT`, optional |
-| First tagged run | v1.0.0: Trusted Publishing signed in and uploaded; the Marketplace refused the content ("suspicious content", Claude in the metadata). v1.0.1 without it: no run, macOS runners were busy for hours and the publishing job waited for them. v1.0.2 (publishing job needs only the plugin build): ran without waiting for macOS, refused again as "suspicious content". Open with Marketplace support |
+| First tagged run | v1.0.0: Trusted Publishing signed in and uploaded; the Marketplace refused the content ("suspicious content", Claude in the metadata). v1.0.1 without it: no run, macOS runners were busy for hours and the publishing job waited for them. v1.0.2 (publishing job needs only the plugin build): ran without waiting for macOS, refused again as "suspicious content". Support then confirmed the refusal without naming a rule and asked for a one-week cooldown before a new request. 1.0.3 is prepared, not published |
 
 ## Appendix: brief for a Claude session
 
