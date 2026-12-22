@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every release was a pre-release.
 
+## 1.1.0 (unreleased)
+
+- **Right click opens the format toolbar** at the pointer, also with nothing selected. Shift + right click keeps the normal menu (paste, spelling).
+- **Image button:** lists the folders and images of the open repo or folder while you type, and inserts the picture with the right path for the open file.
+- **Table button:** inserts a table of 3 x 3 cells filled with `x`, the first one ready to type over.
+- **Checkboxes line up with their text** in checklists.
+- **HTML shows as on GitHub:** headings, tables, `<details>`, `<kbd>`, centred pictures and other harmless tags are shown instead of a grey box with code. Only a fixed list of tags counts; scripts, styles, forms and frames never run and still show as raw text. The file keeps the HTML exactly as written.
+
 ## 1.0.3 (unreleased)
 
 - **Neutral AI wording:** the interface says "Ask AI" and "AI assistant" and shows a speech bubble instead of Claude's name and the sparkle. Settings still name the services you can connect: Claude CLI, Anthropic API and OpenRouter.

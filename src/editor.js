@@ -10,7 +10,7 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { Markdown } from 'tiptap-markdown'
 import { MarkdownSerializerState } from '@tiptap/pm/markdown'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 const anchorKey = new PluginKey('threadAnchors')
@@ -94,7 +94,7 @@ function Slash(cb) {
 
 // Raw HTML (blocks, tags inside a line, comments) is kept byte for byte. markdown-it hands it over as
 // html_block / html_inline tokens; we turn each into an empty placeholder element carrying the raw text,
-// so the HTML itself never reaches the DOM (never rendered, never run).
+// so the HTML itself never reaches the DOM; safeHtml() below decides what may be shown.
 const escAttr = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const isTask = (t) => /^task-list-item\b/.test(t.attrGet('class') || '')
 const dropClass = (t) => { if (t.attrs) t.attrs = t.attrs.filter(([k]) => k !== 'class') }
@@ -128,14 +128,83 @@ function rawHtmlSetup(md) {
   }
   md.renderer.rules.html_inline = (tokens, i) => tokens[i].meta && tokens[i].meta.task ? tokens[i].content : `<span data-md-html-inline="${escAttr(tokens[i].content)}"></span>`
 }
-const HtmlBlock = Node.create({
+// Shows raw HTML safely. The text is parsed into an inert document (no scripts, nothing loads), then new elements are
+// built from it: only the tags and attributes listed here, never innerHTML. No link target, class, id, style or event
+// attribute is taken over. Any other tag, or a tag without its partner: null, and the caller shows the raw text.
+const HTML_TAGS = new Set(('a abbr b blockquote br center cite code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img ins kbd li ' +
+  'mark ol p pre q s samp small span strong sub summary sup table tbody td tfoot th thead tr u ul var').split(' '))
+const HTML_INLINE = new Set('a abbr b cite code del em i ins kbd mark q s samp small span strong sub sup u var'.split(' '))
+const HTML_ATTRS = {
+  align: [/^(left|right|center|justify)$/i, /^(div|p|h[1-6]|table|tr|td|th)$/],
+  colspan: [/^\d{1,2}$/, /^t[dh]$/],
+  rowspan: [/^\d{1,2}$/, /^t[dh]$/],
+  start: [/^\d{1,6}$/, /^ol$/],
+  open: [/^/, /^details$/],
+  title: [/^/, /^abbr$/],
+}
+function htmlComplete(raw) {
+  const open = []
+  let ok = true
+  const rest = raw.replace(/<!--[\s\S]*?-->/g, '').replace(/<(\/?)([a-z][a-z0-9]*)((?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?\/?)>/gi, (_, close, name) => {
+    name = name.toLowerCase()
+    if (!HTML_TAGS.has(name)) ok = false
+    else if (/^(br|hr|img)$/.test(name)) return ''
+    else if (!close) open.push(name)
+    else if (open.pop() !== name) ok = false
+    return ''
+  })
+  return ok && !open.length && !/<[a-z/!?]/i.test(rest)
+}
+function copyHtml(from, to, imageUrl, depth) {
+  if (depth > 40) return false
+  for (const n of from.childNodes) {
+    if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.data)); continue }
+    if (n.nodeType !== 1) continue // comments
+    const name = n.localName
+    if (n.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !HTML_TAGS.has(name)) return false
+    if (name === 'img') {
+      to.appendChild(imageDom({ src: n.getAttribute('src'), alt: n.getAttribute('alt'), title: n.getAttribute('title') }, imageUrl,
+        { width: n.getAttribute('width'), height: n.getAttribute('height') }))
+      continue
+    }
+    const el = document.createElement(name === 'center' ? 'div' : name)
+    if (name === 'center') el.setAttribute('align', 'center')
+    for (const [key, [value, tags]] of Object.entries(HTML_ATTRS)) {
+      const v = n.getAttribute(key)
+      if (v !== null && tags.test(name) && value.test(v)) el.setAttribute(key, v)
+    }
+    if (name === 'a' && n.getAttribute('href')) el.title = n.getAttribute('href') // shown, never opened
+    if (!copyHtml(n, el, imageUrl, depth + 1)) return false
+    to.appendChild(el)
+  }
+  return true
+}
+function safeHtml(raw, imageUrl) {
+  if (!htmlComplete(raw)) return null
+  const out = document.createDocumentFragment()
+  if (!copyHtml(new DOMParser().parseFromString(raw, 'text/html').body, out, imageUrl, 0)) return null
+  return out.textContent.trim() || out.querySelector('hr, .md-img-wrap, .md-image') ? out : null // a lone comment stays visible as raw text
+}
+const RAW_TITLE = 'HTML, kept as written. Edit it in Markdown mode.'
+const makeHtmlBlock = (imageUrl) => Node.create({
   name: 'htmlBlock',
   group: 'block',
   atom: true,
   selectable: true,
   addAttributes() { return { html: { default: '', parseHTML: (el) => el.getAttribute('data-md-html') || '', renderHTML: () => ({}) } } },
   parseHTML() { return [{ tag: 'div[data-md-html]' }] },
-  renderHTML({ node }) { return ['div', { class: 'md-html', 'data-md-html': node.attrs.html, contenteditable: 'false', title: 'HTML, kept as written. Edit it in Markdown mode.' }, node.attrs.html] },
+  renderHTML({ node }) { return ['div', { class: 'md-html', 'data-md-html': node.attrs.html, contenteditable: 'false', title: RAW_TITLE }, node.attrs.html] },
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('div')
+      const shown = safeHtml(node.attrs.html, imageUrl)
+      dom.className = shown ? 'md-html-view' : 'md-html'
+      dom.contentEditable = 'false'
+      dom.title = RAW_TITLE
+      dom.append(shown || node.attrs.html)
+      return { dom, ignoreMutation: () => true, stopEvent: (e) => !!(e.target.closest && e.target.closest('summary')) } // a click on it opens <details>
+    }
+  },
   addStorage() {
     return {
       markdown: {
@@ -145,7 +214,33 @@ const HtmlBlock = Node.create({
     }
   },
 })
-const HtmlInline = Node.create({
+// Tags inside a line are one node each ("<kbd>", "</kbd>"). A pair is shown by styling the text between the two and
+// hiding both; the text stays editable. When one of the two is deleted, the other shows as raw text again.
+function inlineHtmlDeco(doc) {
+  const out = []
+  doc.descendants((block, pos) => {
+    if (!block.isTextblock) return true
+    const open = []
+    block.forEach((n, off) => {
+      if (n.type.name !== 'htmlInline') return
+      const m = /^<(\/?)([a-z][a-z0-9]*)(\s[\s\S]*)?>$/i.exec(n.attrs.html)
+      if (!m) return
+      const from = pos + 1 + off, to = from + n.nodeSize, name = m[2].toLowerCase()
+      if (name === 'br') { out.push(Decoration.node(from, to, { class: 'md-tag-br' })); return }
+      if (!HTML_INLINE.has(name)) return
+      if (!m[1]) { open.push({ name, from, to, html: n.attrs.html }); return }
+      const o = open.length && open[open.length - 1].name === name ? open.pop() : null
+      if (!o || o.to === from) return
+      const attrs = { nodeName: name, class: 'md-tag' }
+      const href = name === 'a' && /\shref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(o.html)
+      if (href) attrs.title = href[1] || href[2] || ''
+      out.push(Decoration.node(o.from, o.to, { class: 'md-tag-off' }), Decoration.inline(o.to, from, attrs), Decoration.node(from, to, { class: 'md-tag-off' }))
+    })
+    return false
+  })
+  return DecorationSet.create(doc, out)
+}
+const makeHtmlInline = (imageUrl) => Node.create({
   name: 'htmlInline',
   group: 'inline',
   inline: true,
@@ -154,6 +249,25 @@ const HtmlInline = Node.create({
   addAttributes() { return { html: { default: '', parseHTML: (el) => el.getAttribute('data-md-html-inline') || '', renderHTML: () => ({}) } } },
   parseHTML() { return [{ tag: 'span[data-md-html-inline]' }] },
   renderHTML({ node }) { return ['span', { class: 'md-html-inline', 'data-md-html-inline': node.attrs.html, contenteditable: 'false', title: 'HTML, kept as written' }, node.attrs.html] },
+  addNodeView() {
+    return ({ node }) => {
+      const dom = document.createElement('span')
+      const img = /^<img\s/i.test(node.attrs.html) && safeHtml(node.attrs.html, imageUrl)
+      if (!img) dom.className = 'md-html-inline'
+      dom.contentEditable = 'false'
+      dom.title = 'HTML, kept as written'
+      dom.append(img || node.attrs.html)
+      return { dom, ignoreMutation: () => true }
+    }
+  },
+  addProseMirrorPlugins() {
+    const key = new PluginKey('inlineHtml')
+    return [new Plugin({
+      key,
+      state: { init: (_, state) => inlineHtmlDeco(state.doc), apply: (tr, v) => (tr.docChanged ? inlineHtmlDeco(tr.doc) : v) },
+      props: { decorations(state) { return key.getState(state) } },
+    })]
+  },
   addStorage() {
     return { markdown: { serialize(state, node) { state.text(node.attrs.html, false) }, parse: {} } }
   },
@@ -161,14 +275,42 @@ const HtmlInline = Node.create({
 // Images keep their markdown src. A host may show them (opts.imageUrl turns a src into a loadable URL, a Promise of one,
 // or null);
 // otherwise, and when the file does not load, the alt text shows. Copy and paste carry the original src.
-function makeImage(imageUrl) {
-  const altBox = (node) => {
+// size: width and height of an <img> in HTML, in pixels or percent.
+function imageDom(attrs, imageUrl, size) {
+  const altBox = () => {
     const s = document.createElement('span')
     s.className = 'md-image'
-    s.title = node.attrs.src || ''
-    s.textContent = node.attrs.alt || node.attrs.src || 'image'
+    s.title = attrs.src || ''
+    s.textContent = attrs.alt || attrs.src || 'image'
     return s
   }
+  let url = null
+  try { url = imageUrl && attrs.src ? imageUrl(attrs.src) : null } catch (e) { url = null }
+  if (!url) return altBox()
+  const dom = document.createElement('span')
+  dom.className = 'md-img-wrap'
+  const show = (u) => {
+    if (!u) return dom.replaceChildren(altBox())
+    const img = document.createElement('img')
+    img.className = 'md-img'
+    img.alt = attrs.alt || ''
+    img.title = attrs.title || attrs.alt || attrs.src
+    img.draggable = false
+    const len = (v) => (/^\d{1,4}(px|%)?$/.test(v || '') ? (/\d$/.test(v) ? v + 'px' : v) : '')
+    const width = size && len(size.width), height = size && len(size.height)
+    if (width) { dom.style.width = width; img.style.width = '100%' } else if (height && !/%/.test(height)) img.style.height = height
+    img.addEventListener('error', () => { dom.style.width = ''; dom.replaceChildren(altBox()) })
+    img.src = u
+    dom.replaceChildren(img)
+  }
+  // A host may answer later (a Promise, e.g. a data: URL from Python): the alt text shows until then.
+  if (typeof url.then === 'function') {
+    dom.appendChild(altBox())
+    url.then(show, () => show(null))
+  } else show(url)
+  return dom
+}
+function makeImage(imageUrl) {
   return Node.create({
     name: 'image',
     group: 'inline',
@@ -186,32 +328,7 @@ function makeImage(imageUrl) {
     renderHTML({ node }) {
       return ['span', { class: 'md-image', 'data-md-src': node.attrs.src || '', 'data-md-alt': node.attrs.alt || '', title: node.attrs.src || '' }, node.attrs.alt || node.attrs.src || 'image']
     },
-    addNodeView() {
-      return ({ node }) => {
-        let url = null
-        try { url = imageUrl && node.attrs.src ? imageUrl(node.attrs.src) : null } catch (e) { url = null }
-        if (!url) return { dom: altBox(node), ignoreMutation: () => true }
-        const dom = document.createElement('span')
-        dom.className = 'md-img-wrap'
-        const show = (u) => {
-          if (!u) return dom.replaceChildren(altBox(node))
-          const img = document.createElement('img')
-          img.className = 'md-img'
-          img.alt = node.attrs.alt || ''
-          img.title = node.attrs.title || node.attrs.alt || node.attrs.src
-          img.draggable = false
-          img.addEventListener('error', () => dom.replaceChildren(altBox(node)))
-          img.src = u
-          dom.replaceChildren(img)
-        }
-        // A host may answer later (a Promise, e.g. a data: URL from Python): the alt text shows until then.
-        if (typeof url.then === 'function') {
-          dom.appendChild(altBox(node))
-          url.then(show, () => show(null))
-        } else show(url)
-        return { dom, ignoreMutation: () => true }
-      }
-    },
+    addNodeView() { return ({ node }) => ({ dom: imageDom(node.attrs, imageUrl), ignoreMutation: () => true }) },
   })
 }
 
@@ -233,8 +350,8 @@ function create(el, opts) {
       Link.configure({ openOnClick: false, isAllowedUri: (url) => !/^(?:javascript|vbscript|data):/i.test((url || '').replace(/[\u0000-\u0020\u00a0\u1680\u180e\u2000-\u2029\u205f\u3000]/g, '')) }),
       Table, TableRow, TableHeader, TableCell,
       TightTaskList, TaskItem.configure({ nested: true }),
-      HtmlBlock, HtmlInline, makeImage(opts.imageUrl),
-      // html: true lets markdown-it recognise HTML; HtmlBlock/HtmlInline keep it as raw text.
+      makeHtmlBlock(opts.imageUrl), makeHtmlInline(opts.imageUrl), makeImage(opts.imageUrl),
+      // html: true lets markdown-it recognise HTML; our two HTML nodes keep it as raw text.
       Markdown.configure({ html: true, bulletListMarker: '-', tightLists: true, linkify: false }),
       Anchors(opts),
       Slash(opts),
@@ -406,6 +523,35 @@ function create(el, opts) {
     setLink(url) {
       const c = editor.chain().focus()
       return (url ? c.extendMarkRange('link').setLink({ href: url }) : c.extendMarkRange('link').unsetLink()).run()
+    },
+    // Right click: put the cursor there, unless the click is inside the selection.
+    cursorAt(x, y) {
+      const hit = editor.view.posAtCoords({ left: x, top: y })
+      if (!hit) return
+      const { state } = editor, { from, to, empty } = state.selection
+      if (empty || hit.pos < from || hit.pos > to) editor.view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(hit.pos))))
+      editor.view.focus()
+    },
+    // Behind the selection, which stays. In a code block, which holds no images, in a new paragraph below it.
+    insertImage(src, alt) {
+      const { $to } = editor.state.selection
+      const node = { type: 'image', attrs: { src, alt } }
+      const inline = $to.parent.inlineContent && $to.parent.type.spec.code !== true
+      return editor.chain().focus().insertContentAt(inline ? $to.pos : $to.after(1), inline ? node : { type: 'paragraph', content: [node] }).run()
+    },
+    // 3 x 3 with "x" in every cell, below the current top-level block (markdown has no tables inside tables or lists),
+    // or in place of an empty line. The first cell is selected, ready to type over.
+    insertTable() {
+      const { schema, doc, selection, tr } = editor.state
+      const { table, tableRow, tableHeader, tableCell, paragraph } = schema.nodes
+      const row = (cell) => tableRow.create(null, [0, 1, 2].map(() => cell.create(null, paragraph.create(null, schema.text('x')))))
+      const i = selection.$to.index(0), block = doc.child(Math.min(i, doc.childCount - 1))
+      const end = selection.$to.depth ? selection.$to.after(1) : selection.to
+      const start = block.type === paragraph && !block.content.size ? end - block.nodeSize : end
+      tr.replaceWith(start, end, table.create(null, [row(tableHeader), row(tableCell), row(tableCell)]))
+      tr.setSelection(TextSelection.create(tr.doc, start + 4, start + 5)).scrollIntoView()
+      editor.view.dispatch(tr)
+      editor.view.focus()
     },
     linkHref() { return editor.getAttributes('link').href || '' },
     active() {

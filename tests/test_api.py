@@ -57,6 +57,9 @@ try:
                             ("docs/img/big.png", 413, "over 10 MB"), ("", 404, "empty path")]:
         s, j = call("/api/image?repo=alpha&path=" + urllib.parse.quote(path)); check(f"image refused: {why}", s == code and "url" not in j, (path, s, j))
     wrong_tok = "x" * 8; s, j = call("/api/image?repo=alpha&path=docs/img/logo.png", None, wrong_tok); check("image: bad token refused", s in (401, 403) and "url" not in j, s)
+    s, j = call("/api/images?repo=alpha"); check("image list: images only, no hidden folders, no links", s == 200 and j.get("files") == ["docs/img/big.png", "docs/img/logo.png"], (s, j))
+    s, j = call("/api/images?repo=nope"); check("image list: unknown repo refused", s == 404 and "files" not in j, s)
+    s, j = call("/api/images?repo=alpha", None, wrong_tok); check("image list: bad token refused", s in (401, 403) and "files" not in j, s)
     s, j = call("/api/image?repo=nope&path=x.png"); check("image: unknown repo refused", s == 404, s)
     for p in (f"{ROOT}/alpha/docs/img/big.png", f"{ROOT}/alpha/docs/link.png", f"{ROOT}/alpha/.hidden/x.png"): os.remove(p)
     os.rmdir(f"{ROOT}/alpha/.hidden")

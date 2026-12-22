@@ -23,13 +23,13 @@ Of course I wanted this in my everyday workbench, VS Code, with the tools I alre
 
 ## What you get
 
-- **No symbols to learn.** Select text and a toolbar appears, as in Word: bold, headings, lists, links. Or type `/` on an empty line to add a heading, list or table.
+- **No symbols to learn.** Select text and a toolbar appears, as in Word: bold, headings, lists, links. A right click opens it too, to insert a table or a picture from your folder. Or type `/` on an empty line to add a heading, list or table.
 - **Ask AI about the exact sentence you mean.** Select it, click **Ask AI** and write what you want, such as "make this shorter" or "is this clear to a new colleague?". No copying text into a chat window, no explaining where it is in the file. It works like a comment in a shared document, except an AI assistant answers and can make the edit for you.
 - **Nothing changes unless you say so.** The assistant suggests and explains. It only rewrites when you tell it to. Every change shows like tracked changes in Word, and one click undoes it.
 - **Uses your writing rules, if you have them.** If you already keep writing rules for Claude Code, one setting makes the assistant follow them here too.
 - **Free, and works offline.** The editor costs nothing; the AI service may cost money, depending on how you connect it (see [Get it](#get-it)). You can write, format and save without internet; only the assistant and uploading to GitHub need a connection.
 
-![A sentence selected in the document, with the toolbar above it: bold, italic, strikethrough, code, link, headings, lists, quote and Ask AI](docs/images/toolbar.png)
+![A sentence selected in the document, with the toolbar above it: bold, italic, strikethrough, code, link, headings, lists, quote, table, image and Ask AI](docs/images/toolbar.png)
 
 ## How it works
 
@@ -127,7 +127,7 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 
 - **Find files fast.** Your files show as folders you can open and close. Type in the filter to narrow the list, or press Ctrl+P to jump to any file by typing part of its name.
 - **See your pictures.** Images stored with your documents show in the text, as on GitHub.
-- **Leave special parts alone.** Parts written in HTML (web code) show as a grey box and stay exactly as they were. The **Markdown** button shows the plain text when you need it.
+- **Leave special parts alone.** Parts written in HTML (web code) show as on GitHub and stay exactly as they were. Code that could do harm never runs; it shows as plain text in a grey box. The **Markdown** button shows the plain text when you need it.
 - **Work in any folder.** Folders that are not on GitHub work too: Save simply writes the file.
 - **Choose a look.** Eight designs, from calm to a bold yellow and black, plus a dark one. In VS Code you can give the whole window the same look: pick "Modern MD: ..." in VS Code's colour themes.
 

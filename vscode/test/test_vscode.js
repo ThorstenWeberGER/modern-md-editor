@@ -137,7 +137,7 @@ function makeContext() {
   check('outside change shown in the editor', (await page.locator('#editor p').count()) === 1);
 
   // text sizes follow VS Code's CSS variables (VS Code sets them on <html> and updates them live)
-  doc.set('# Guide\r\n\r\nChanged outside.\r\n\r\n```\r\ncode\r\n```\r\n\r\n<div>raw html</div>\r\n');
+  doc.set('# Guide\r\n\r\nChanged outside.\r\n\r\n```\r\ncode\r\n```\r\n\r\n<section>raw html</section>\r\n');
   await page.locator('#editor .md-html').waitFor({ timeout: 3000 });
   const sizes = (ui, ed) => page.evaluate(([u, e]) => {
     const r = document.documentElement.style;
@@ -261,6 +261,16 @@ function makeContext() {
   await page.keyboard.press('End'); await page.keyboard.type(' More.');
   await new Promise((r) => setTimeout(r, 400));
   check('image markdown kept on edit', pics.getText() === picsMd.replace('Text.', 'Text. More.'), pics.getText());
+  await page.locator('#editor p', { hasText: 'Text.' }).click({ button: 'right', position: { x: 300, y: 8 } });
+  await page.click('#b-image');
+  await page.locator('#img-list li').first().waitFor();
+  const folders = await page.locator('#img-list li').allTextContents();
+  await page.fill('#img-path', 'shot');
+  const found = await page.locator('#img-list li').allTextContents();
+  check('image button lists workspace images, no hidden folders', JSON.stringify([folders, found]) === JSON.stringify([['docs/'], ['docs/shot.png']]), [folders, found]);
+  await page.locator('#img-list li').first().click();
+  await new Promise((r) => setTimeout(r, 400));
+  check('image button inserts the path from the open file', pics.getText() === picsMd.replace('Text.', 'Text. More.![shot](shot.png)'), pics.getText());
   // the missing image is meant to fail: drop its load error
   for (let i = errs.length - 1; i >= 0; i--) if (/404/.test(errs[i])) errs.splice(i, 1);
 

@@ -2,7 +2,7 @@
 
 **Edit markdown files as a clean, formatted document inside VS Code.**
 
-Open any `.md` file and write without seeing the symbols. Select text and a toolbar appears for bold, headings, lists, links and quotes. Type `/` on an empty line to insert a heading, list or table. VS Code saves the file, and its Source Control view commits and pushes as usual.
+Open any `.md` file and write without seeing the symbols. Select text and a toolbar appears for bold, headings, lists, links and quotes. A right click opens it too, to insert a table or an image from your workspace. Type `/` on an empty line to insert a heading, list or table. VS Code saves the file, and its Source Control view commits and pushes as usual.
 
 ![A sentence selected in the document, with the formatting toolbar above it](https://raw.githubusercontent.com/ThorstenWeberGER/modern-md-editor/main/docs/images/toolbar.png)
 
@@ -17,7 +17,7 @@ To open markdown files here every time, right-click a file's tab, choose **Reope
 ## Features
 
 - **Pictures** stored in your workspace show in the text.
-- **HTML stays as it is:** it shows as a grey box and is saved exactly as written.
+- **HTML stays as it is:** harmless HTML shows as on GitHub, everything else as plain text in a grey box. Nothing in it runs, and it is saved exactly as written.
 - **Eight skins** for the editor, with all fonts bundled.
 - **Colour themes** for the whole window: run **Preferences: Color Theme** and pick "Modern MD: ...".
 - **Works offline.** Only the optional assistant needs a connection.

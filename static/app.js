@@ -60,9 +60,10 @@
   function imagePath(src) {
     src = (src || '').trim().replace(/[?#].*$/, '');
     if (!src || /^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//') || src.includes('\\')) return null;
-    try { src = decodeURI(src); } catch (e) { return null; }
     const parts = src.startsWith('/') ? [] : (S.path || '').split('/').slice(0, -1);
-    for (const p of src.split('/')) {
+    for (let p of src.split('/')) {
+      try { p = decodeURIComponent(p); } catch (e) { return null; }
+      if (/[\\/]/.test(p)) return null;
       if (!p || p === '.') continue;
       if (p === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(p);
     }
@@ -838,7 +839,8 @@
   }
 
   // ---- floating selection toolbar
-  function hideBubble() { $('bubble').hidden = true; }
+  let menuAt = null; // where a right click opened the toolbar; it stays there without a selection
+  function hideBubble() { $('bubble').hidden = true; menuAt = null; bubbleRow('main'); }
   function insideFloating(node) {
     return !!(node && node.closest && (node.closest('#bubble') || node.closest('#slash')));
   }
@@ -846,21 +848,112 @@
     const b = $('bubble');
     if (S.mode !== 'fmt' || !S.path) { hideBubble(); return; }
     const sel = ed.getSelection();
-    if (!sel) { if (!insideFloating(document.activeElement)) hideBubble(); return; }
+    if (!sel && !menuAt) { if (!insideFloating(document.activeElement)) hideBubble(); return; }
     b.hidden = false;
     const act = ed.active();
     b.querySelectorAll('[data-cmd]').forEach((btn) => btn.classList.toggle('on', !!act[{ bullet: 'bulletList', ordered: 'orderedList', quote: 'blockquote' }[btn.dataset.cmd] || btn.dataset.cmd]));
     $('b-link').classList.toggle('on', !!act.link);
     const w = b.offsetWidth, h = b.offsetHeight;
-    let top = sel.rect.top - h - 8;
+    let top = menuAt ? menuAt.y + 8 : sel.rect.top - h - 8;
     if (top < 8) top = sel.rect.bottom + 8;
-    const left = Math.max(8, Math.min((sel.rect.left + sel.rect.right) / 2 - w / 2, innerWidth - w - 8));
-    b.style.top = top + 'px'; b.style.left = left + 'px';
+    top = Math.max(8, Math.min(top, innerHeight - h - 8));
+    const mid = menuAt ? menuAt.x + w / 2 : (sel.rect.left + sel.rect.right) / 2;
+    b.style.top = top + 'px'; b.style.left = Math.max(8, Math.min(mid - w / 2, innerWidth - w - 8)) + 'px';
   }
+  function bubbleRow(name) { for (const n of ['main', 'link', 'image']) $('bubble-' + n).hidden = n !== name; }
   function showLinkRow(on) {
-    $('bubble-main').hidden = on;
-    $('bubble-link').hidden = !on;
+    bubbleRow(on ? 'link' : 'main');
     if (on) { $('link-url').value = ed.linkHref(); $('link-url').focus(); }
+  }
+  // Right click opens the toolbar at the pointer. Shift + right click keeps the normal menu (paste, spelling).
+  function onContextMenu(e) {
+    if (e.shiftKey || S.mode !== 'fmt' || !S.path) return;
+    e.preventDefault();
+    hideBubble();
+    ed.cursorAt(e.clientX, e.clientY);
+    menuAt = { x: e.clientX, y: e.clientY };
+    updateBubble();
+  }
+
+  // ---- image picker in the toolbar: folders and images of the open repo or folder, one level at a time like a path
+  // completion, plus images whose path contains the text
+  const pick = { files: [], items: [], idx: -1, loading: false, gen: 0 };
+  async function openImages() {
+    const gen = ++pick.gen;
+    Object.assign(pick, { files: [], idx: -1, loading: true });
+    $('img-path').value = ''; $('img-alt').value = '';
+    bubbleRow('image');
+    $('img-path').focus();
+    renderImages();
+    let error = '';
+    try { pick.files = (await api('/api/images?repo=' + encodeURIComponent(S.repo))).files; } catch (e) { error = e.message; }
+    if (gen !== pick.gen || $('bubble-image').hidden) return;
+    pick.loading = false;
+    renderImages(error);
+  }
+  function renderImages(error) {
+    const q = $('img-path').value.trim().replace(/^\//, ''), low = q.toLowerCase();
+    const dir = low.slice(0, low.lastIndexOf('/') + 1), found = new Map();
+    for (const f of pick.files) {
+      const l = f.toLowerCase();
+      if (!l.startsWith(low)) continue;
+      const cut = f.indexOf('/', dir.length);
+      const path = cut < 0 ? f : f.slice(0, cut + 1);
+      found.set(path, { path, folder: cut >= 0 });
+    }
+    const items = [...found.values()].sort((a, b) => b.folder - a.folder || byName(a.path, b.path));
+    if (low) for (const f of pick.files) if (!found.has(f) && f.toLowerCase().includes(low) && !f.toLowerCase().startsWith(low)) items.push({ path: f, folder: false });
+    pick.items = items.slice(0, 50);
+    pick.idx = Math.min(pick.idx, pick.items.length - 1);
+    const ul = $('img-list');
+    ul.textContent = '';
+    pick.items.forEach((it, n) => {
+      const li = el('li', n === pick.idx ? 'on' : '', it.path);
+      li.id = 'img-' + n;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(n === pick.idx));
+      li.onmousedown = (e) => { e.preventDefault(); chooseImage(it); };
+      ul.appendChild(li);
+    });
+    const input = $('img-path');
+    input.setAttribute('aria-expanded', String(pick.items.length > 0));
+    if (pick.idx >= 0) { input.setAttribute('aria-activedescendant', 'img-' + pick.idx); ul.children[pick.idx].scrollIntoView({ block: 'nearest' }); } else input.removeAttribute('aria-activedescendant');
+    $('img-note').textContent = error || (pick.loading ? 'Looking for images…' : !pick.files.length ? 'No images in this folder.' : !items.length ? 'No matching image. Insert uses the path as typed.' : items.length > 50 ? 'More images: type to narrow.' : '');
+    updateBubble();
+  }
+  function chooseImage(it) { // a folder opens, an image is inserted
+    $('img-path').value = it.path;
+    pick.idx = -1;
+    if (it.folder) renderImages(); else insertImage();
+  }
+  // The path from the open file's folder, as markdown needs it: spaces and brackets encoded.
+  function relativePath(path) {
+    const from = (S.path || '').split('/').slice(0, -1), to = path.split('/');
+    let i = 0;
+    while (i < from.length && i < to.length - 1 && from[i] === to[i]) i++;
+    return [...from.slice(i).map(() => '..'), ...to.slice(i)].join('/')
+      .replace(/[%\s#?()<>]/g, (c) => (/[()]/.test(c) ? '%' + c.charCodeAt(0).toString(16) : encodeURIComponent(c)));
+  }
+  function insertImage() {
+    const typed = $('img-path').value.trim();
+    if (!typed) { $('img-path').focus(); return; }
+    const known = pick.files.includes(typed.replace(/^\//, ''));
+    const src = known ? relativePath(typed.replace(/^\//, '')) : typed.replace(/\s/g, '%20');
+    const alt = $('img-alt').value.trim() || typed.split('/').pop().replace(/\.[a-z0-9]+$/i, '');
+    hideBubble();
+    imageCache.clear(); // the file may be new since it was last looked up
+    ed.insertImage(src, alt);
+  }
+  function onImageKey(e) {
+    const n = pick.items.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (n) { pick.idx = e.key === 'ArrowDown' ? (pick.idx + 1) % n : (pick.idx <= 0 ? n : pick.idx) - 1; renderImages(); }
+    } else if (e.key === 'Tab' && !e.shiftKey && pick.idx >= 0) {
+      const it = pick.items[pick.idx]; // Tab completes, Enter inserts
+      $('img-path').value = it.path; pick.idx = -1; renderImages();
+    } else if (e.key === 'Enter') { if (pick.idx >= 0) chooseImage(pick.items[pick.idx]); else insertImage(); }
+    else return;
+    e.preventDefault();
   }
 
   // ---- slash menu
@@ -1292,7 +1385,7 @@
   function init() {
     buildSettings();
     ed = MdEditor.create($('editor'), {
-      onChange: () => { scheduleDirty(); updateBubble(); },
+      onChange: () => { menuAt = null; scheduleDirty(); updateBubble(); },
       onSelection: updateBubble,
       onBlur: () => setTimeout(() => { if (!insideFloating(document.activeElement)) hideBubble(); }, 0),
       onSlash, onSlashKey,
@@ -1326,16 +1419,26 @@
     $('mode-md').onclick = toMarkdownMode;
     $('save').onclick = save;
     $('ask-btn').onclick = startThread;
-    $('canvas').addEventListener('scroll', () => { updateBubble(); if (!$('slash').hidden) hideSlash(); });
+    $('editor').addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('mousedown', (e) => { if (menuAt && !insideFloating(e.target)) hideBubble(); });
+    $('canvas').addEventListener('scroll', () => { if (menuAt && $('bubble-image').hidden && $('bubble-link').hidden) hideBubble(); updateBubble(); if (!$('slash').hidden) hideSlash(); });
 
     // bubble buttons keep editor focus
     $('bubble').addEventListener('mousedown', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
-    $('bubble').querySelectorAll('[data-cmd]').forEach((btn) => { btn.onclick = () => { ed.cmd(btn.dataset.cmd); updateBubble(); }; });
+    $('bubble').querySelectorAll('[data-cmd]').forEach((btn) => { btn.onclick = () => { const menu = menuAt; ed.cmd(btn.dataset.cmd); if (menu) hideBubble(); updateBubble(); }; });
     $('b-link').onclick = () => showLinkRow(true);
     $('link-apply').onclick = () => { ed.setLink($('link-url').value.trim()); showLinkRow(false); ed.focus(); updateBubble(); };
     $('link-cancel').onclick = () => { showLinkRow(false); ed.focus(); };
     $('link-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('link-apply').click(); } if (e.key === 'Escape') $('link-cancel').click(); });
     $('b-ask').onclick = startThread;
+    $('b-table').onclick = () => { hideBubble(); ed.insertTable(); };
+    $('b-image').onclick = openImages;
+    $('img-path').oninput = () => { pick.idx = -1; renderImages(); };
+    $('img-path').addEventListener('keydown', onImageKey);
+    $('img-alt').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); insertImage(); } });
+    $('img-apply').onclick = insertImage;
+    $('img-cancel').onclick = () => { hideBubble(); ed.focus(); };
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (menuAt || !$('bubble-image').hidden) && !$('bubble').hidden) { e.preventDefault(); hideBubble(); ed.focus(); } });
 
     addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {

@@ -135,8 +135,7 @@ try:
     check("tree: open file highlighted", pg.locator("#files li.on").count()==1 and pg.locator("#files li.on").get_attribute("data-path")=="README.md")
     # --- html file: opens formatted, HTML shown as raw text and saved byte for byte
     pg.locator("#files li",has_text="html.md").click(); expect(pg.locator("#editor h1")).to_have_text("Html page")
-    check("html file -> formatted mode, html kept as raw boxes", pg.locator("#source").is_hidden() and pg.locator("#editor .md-html").count()==2 and "keep me" in pg.locator("#editor .md-html").first.inner_text() and pg.locator("#editor .md-html-inline").count()==2 and pg.locator("#editor .md-image").count()==1, pg.locator("#editor").inner_html())
-    check("html is not rendered", pg.locator("#editor div[align]").count()==0 and pg.locator("#editor kbd").count()==0 and pg.locator("#editor img:not(.ProseMirror-separator)").count()==0)
+    check("html file -> formatted mode: comment as raw box, harmless tags shown", pg.locator("#source").is_hidden() and pg.locator("#editor .md-html").count()==1 and "keep me" in pg.locator("#editor .md-html").inner_text() and pg.locator("#editor .md-html-view div[align=center]").inner_text()=="hi" and pg.locator("#editor kbd").inner_text()=="Ctrl" and pg.locator("#editor .md-image").count()==1, pg.locator("#editor").inner_html())
     check("no restyle notice on open", pg.locator("#notice").is_hidden(), pg.locator("#notice").inner_text())
     # images: missing -> alt text box; once the file exists in the repo, the picture shows (Python sends a data: URL)
     check("missing image shows its alt text", pg.locator("#editor .md-image").inner_text()=="logo" and pg.locator("#editor img.md-img").count()==0)
@@ -398,6 +397,107 @@ try:
     expect(w.locator("#welcome")).to_be_hidden(); expect(w.locator("#status")).to_contain_text("Cloned beta")
     check("start screen: clone asks Python with pick and selects the new repo", w.locator("#repo").input_value()=="beta" and ["/api/clone",{"url":"o/beta","pick":True}] in w.evaluate("window.__calls"))
     check("start screen: no console/page errors", not werrs, werrs)
+    # --- a page of its own on the local folder: safe HTML, right click, image and table button
+    open(f"{ROOT}/notes/pic one.png","wb").write(_b64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
+    os.makedirs(f"{ROOT}/notes/sub",exist_ok=True); open(f"{ROOT}/notes/sub/pic.gif","wb").write(b"GIF89a")
+    SHOWN="""# Shown
+
+<details>
+<summary>More</summary>
+<p align="center">Hidden <b>bold</b> text</p>
+</details>
+
+<p align="center"><img src="pic%20one.png" width="40" alt="Pic"></p>
+
+<table><tr><td colspan="2">cell</td></tr></table>
+
+H<sub>2</sub>O and <kbd>Ctrl</kbd> and one<br>two <span onclick="window.__bad=1" style="position:fixed">span</span>.
+
+Text.
+"""
+    BAD="""# Hostile
+
+<script>window.__bad=1</script>
+
+<img src="x" onerror="window.__bad=1">
+
+<svg onload="window.__bad=1"><circle/></svg>
+
+<iframe src="https://example.com"></iframe>
+
+<div><style>body{display:none}</style>styled</div>
+
+<p onclick="window.__bad=1" style="position:fixed" id="save" class="bubble">para</p>
+
+<p><a href="javascript:window.__bad=1">link</a></p>
+
+<form action="https://example.com"><input name="q"></form>
+
+<p>unclosed <b>bold
+
+<img src="https://example.com/t.png" alt="web">
+
+<math><mi//xlink:href="data:x,<script>window.__bad=1</script>">
+
+Inline <script>window.__bad=1</script> and <a href="javascript:window.__bad=1">ilink</a> and <img src=x onerror=window.__bad=1> end.
+
+Text.
+"""
+    open(f"{ROOT}/notes/shown.md","w").write(SHOWN); open(f"{ROOT}/notes/hostile.md","w").write(BAD); open(f"{ROOT}/notes/sub/new.md","w").write("# New\n\nFirst.\n\nLast.\n")
+    q=b.new_page(viewport={"width":1300,"height":800}); qerrs=[]; reqs=[]
+    q.on("pageerror",lambda e:qerrs.append(str(e))); q.on("console",lambda m:m.type=="error" and qerrs.append(m.text)); q.on("dialog",lambda d:d.accept())
+    q.on("request",lambda r:reqs.append(r.url))
+    q.goto(url); q.select_option("#repo","notes"); expect(q.locator("#files li",has_text="shown.md")).to_be_visible()
+    def openf(name):
+        if name.startswith("sub/") and q.locator("#files li[data-path='sub/new.md']").count()==0: q.locator("#files li.folder",has_text="sub").click()
+        q.locator(f"#files li[data-path='{name}']").click(); expect(q.locator("#path")).to_have_text(name)
+    def saved(name):
+        q.keyboard.press("Control+s"); expect(q.locator("#status")).to_contain_text("Saved"); return open(f"{ROOT}/notes/{name}").read()
+    openf("shown.md"); E=q.locator("#editor")
+    expect(E.locator("img.md-img")).to_have_count(1)
+    check("html shown: details, centred picture with its width, table", E.locator("details summary").inner_text()=="More" and E.locator("p[align=center] .md-img-wrap").evaluate("(e)=>e.style.width")=="40px" and E.locator("td[colspan='2']").inner_text()=="cell" and E.locator(".md-html").count()==0, E.inner_html())
+    check("details closed, opens with a click", not E.locator("details p").is_visible()); E.locator("summary").click(); expect(E.locator("details p")).to_be_visible()
+    check("inline html shown: sub, kbd, br, span without its attributes", E.locator("sub").inner_text()=="2" and E.locator("kbd").inner_text()=="Ctrl" and E.locator(".md-tag-br").count()==1 and E.locator("span.md-tag").inner_text()=="span" and E.locator("[onclick],[style*=fixed]").count()==0, E.inner_html())
+    E.locator("kbd").click(); q.keyboard.press("End"); E.locator("p",has_text="Text.").last.click(); q.keyboard.press("End"); q.keyboard.type(" More.")
+    h=saved("shown.md"); check("shown html saved byte for byte", h==SHOWN.replace("Text.\n","Text. More.\n"), h)
+    E.locator("kbd").dblclick(); q.keyboard.type("Alt"); h=saved("shown.md")
+    check("text between inline tags can be edited, tags stay", "H<sub>2</sub>O and <kbd>Alt</kbd> and one<br>two <span onclick=" in h, h)
+    openf("hostile.md"); q.wait_for_timeout(400)
+    check("hostile html: nothing runs", q.evaluate("()=>window.__bad===undefined"))
+    check("hostile html: no script, frame, form, svg, style, link target or event attribute in the page",
+          E.locator("script,iframe,form,input,svg,math,style,[onclick],[onload],[onerror],#save,.bubble,.md-html-view [style*=fixed],[href^='javascript']").count()==0 and E.locator(".md-html-view a[href], a.md-tag[href]").count()==0, E.inner_html())
+    raws=E.locator(".md-html, .md-html-inline").all_inner_texts(); check("hostile html: other tags and unclosed html show as raw text", all(any(t in r for r in raws) for t in ["<script>","<svg","<iframe","<style>","<form","unclosed","<math"]), raws)
+    check("hostile html: a harmless paragraph shows, a web image shows its alt text", E.locator(".md-html-view p",has_text="para").count()==1 and "web" in E.locator(".md-image").all_inner_texts(), E.locator(".md-image").all_inner_texts())
+    check("html loads nothing from outside", all(r.startswith("http://127.0.0.1") for r in reqs), [r for r in reqs if not r.startswith("http://127.0.0.1")])
+    E.locator("p",has_text="Text.").last.click(); q.keyboard.press("End"); q.keyboard.type("!"); h=saved("hostile.md"); check("hostile html saved byte for byte", h==BAD.replace("Text.\n","Text.!\n"), h)
+    # right click
+    openf("sub/new.md"); E.locator("p",has_text="First.").click(button="right"); expect(q.locator("#bubble")).to_be_visible()
+    check("right click opens the toolbar without a selection", q.evaluate("()=>getSelection().isCollapsed") and q.locator("#b-image").is_visible() and q.locator("#b-table").is_visible())
+    q.keyboard.press("Escape"); expect(q.locator("#bubble")).to_be_hidden()
+    E.locator("p",has_text="First.").click(button="right"); q.locator("#path").click(); expect(q.locator("#bubble")).to_be_hidden(); check("Escape and a click elsewhere close it", True)
+    sel_para(q,"First."); E.locator("p",has_text="First.").click(button="right",position={"x":15,"y":10}); check("right click on a selection keeps it", q.evaluate("()=>getSelection().toString()")=="First.")
+    q.keyboard.press("Escape")
+    # image button
+    E.locator("p",has_text="First.").click(); q.keyboard.press("End"); E.locator("p",has_text="First.").click(button="right",position={"x":300,"y":10}); q.click("#b-image")
+    expect(q.locator("#img-list li")).to_have_text(["sub/","pic one.png"]); check("image list: folders first, then images", True)
+    q.fill("#img-path","PIC"); expect(q.locator("#img-list li")).to_have_text(["pic one.png","sub/pic.gif"]); check("image list: finds images in other folders by name", True)
+    q.fill("#img-path",""); q.keyboard.press("ArrowDown"); q.keyboard.press("Tab"); expect(q.locator("#img-list li")).to_have_text(["sub/pic.gif"]); check("Tab opens the folder", q.locator("#img-path").input_value()=="sub/")
+    q.keyboard.press("ArrowDown"); q.keyboard.press("Enter"); expect(q.locator("#bubble")).to_be_hidden()
+    h=saved("sub/new.md"); check("image inserted at the cursor, path from the open file", h=="# New\n\nFirst.![pic](pic.gif)\n\nLast.\n", h)
+    E.locator("p",has_text="Last.").click(); q.keyboard.press("End"); E.locator("p",has_text="Last.").click(button="right",position={"x":300,"y":10}); q.click("#b-image"); expect(q.locator("#img-list li")).to_have_count(2)
+    q.fill("#img-alt","My picture"); q.locator("#img-list li",has_text="pic one").click(); expect(E.locator("img.md-img[alt='My picture']")).to_have_count(1)
+    h=saved("sub/new.md"); check("image in a parent folder with a space: encoded, described and shown", "Last.![My picture](../pic%20one.png)" in h, h)
+    q.keyboard.press("End"); sel_para(q,"Last."); q.click("#b-image"); q.fill("#img-path","later/shot.png"); q.keyboard.press("Enter")
+    h=saved("sub/new.md"); check("image not there yet: path as typed, selection kept", "![shot](later/shot.png)" in h and "Last." in h, h)
+    # table button
+    open(f"{ROOT}/notes/sub/new.md","w").write("# New\n\n- item\n\nLast.\n"); openf("shown.md"); openf("sub/new.md")
+    E.locator("li").click(button="right"); q.click("#b-table"); expect(E.locator("table")).to_have_count(1)
+    T="| x | x | x |\n| --- | --- | --- |\n| x | x | x |\n| x | x | x |"
+    q.keyboard.type("Name"); h=saved("sub/new.md"); check("table 3 x 3 filled with x, below the list, first cell ready to type over", h=="# New\n\n- item\n\n"+T.replace("x","Name",1)+"\n\nLast.\n", h)
+    E.locator("p",has_text="Last.").click(); q.keyboard.press("End"); q.keyboard.press("Enter"); E.locator("p").last.click(button="right"); q.click("#b-table"); h=saved("sub/new.md")
+    check("table takes the place of an empty line", h.endswith("Last.\n\n"+T+"\n"), h)
+    q.keyboard.press("Control+z"); expect(E.locator("table")).to_have_count(1); check("table: one undo removes it", True)
+    check("safe html, right click, image and table: no console/page errors (intended: 415 for src=x, 404 for the missing image)", len(qerrs)==2 and "415" in qerrs[0] and "404" in qerrs[1], qerrs)
     b.close()
 finally:
   srv.terminate()

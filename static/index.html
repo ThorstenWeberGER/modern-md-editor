@@ -127,6 +127,8 @@
     <button data-cmd="bullet" title="Bullet list">&bull; List</button>
     <button data-cmd="ordered" title="Numbered list">1. List</button>
     <button data-cmd="quote" title="Quote">Quote</button>
+    <button id="b-table" title="Insert a table, 3 by 3">Table</button>
+    <button id="b-image" title="Insert an image from this folder">Image</button>
     <span class="sep"></span>
     <button id="b-ask" class="ask-chip" title="Ask AI about this selection"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l1.8-3.2A8 8 0 0 1 11 4h2a8 8 0 0 1 8 8z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>Ask AI</button>
   </div>
@@ -134,6 +136,16 @@
     <input id="link-url" type="text" placeholder="https://" aria-label="Link address" autocomplete="off">
     <button id="link-apply" type="button">Apply</button>
     <button id="link-cancel" type="button">Cancel</button>
+  </div>
+  <div id="bubble-image" hidden>
+    <div class="bubble-row">
+      <input id="img-path" type="text" placeholder="Folder or image name" aria-label="Image" autocomplete="off" spellcheck="false" role="combobox" aria-controls="img-list" aria-expanded="false">
+      <input id="img-alt" type="text" placeholder="Description (optional)" aria-label="Image description" autocomplete="off">
+      <button id="img-apply" type="button">Insert</button>
+      <button id="img-cancel" type="button">Cancel</button>
+    </div>
+    <ul id="img-list" class="img-list" role="listbox" aria-label="Folders and images"></ul>
+    <p id="img-note" class="img-note"></p>
   </div>
 </div>
 

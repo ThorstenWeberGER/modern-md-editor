@@ -38,6 +38,25 @@ function readImage(root, rel) {
   return { url: `data:${mime};base64,${data.toString('base64')}` };
 }
 
+// Paths of the image files under root, for the image button. Same folders skipped as in md_editor.py (local_md).
+const SKIP_DIRS = new Set(['node_modules', '__pycache__', 'venv', 'site-packages']);
+async function listImages(root) {
+  const out = [], todo = root ? [''] : [];
+  while (todo.length && out.length < 2000) {
+    const dir = todo.shift();
+    let entries = [];
+    try { entries = await fs.promises.readdir(path.join(root, dir), { withFileTypes: true }); } catch (e) { continue; }
+    if (dir && entries.some((e) => e.name === '.git')) continue; // a repo inside the folder
+    for (const e of entries) {
+      if (e.name.startsWith('.')) continue;
+      const rel = dir ? dir + '/' + e.name : e.name;
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) todo.push(rel); } // links are neither a directory nor a file here
+      else if (e.isFile() && IMAGE_TYPES[path.extname(e.name).toLowerCase()]) out.push(rel);
+    }
+  }
+  return { files: out.slice(0, 2000) };
+}
+
 function activate(context) {
   const provider = new EditorProvider(context);
   context.subscriptions.push(
@@ -161,6 +180,7 @@ class EditorProvider {
       '/api/settings': (body) => (body ? this.settingsSave(body) : this.settingsView()),
       '/api/settings/test': (body) => this.settingsTest(body || {}),
       '/api/ask': (body) => this.ask(body || {}, relPath),
+      '/api/images': () => listImages(imageRoot),
       '/api/image': (body, query) => readImage(imageRoot, query.get('path')), // path from the folder root
     };
     const subs = [

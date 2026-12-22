@@ -6,7 +6,7 @@ Usage: python md_editor.py [FOLDER]                 own window (needs pywebview;
        python md_editor.py FOLDER --no-browser      local server only (tests)
 See SPEC.md for scope and rules. Python 3.8+. Standard library only, except pywebview for the window.
 """
-__version__ = "1.0.3"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
+__version__ = "1.1.0"  # keep equal to vscode/package.json and the top entry of CHANGELOG.md (a test checks it)
 
 import argparse
 import base64
@@ -108,8 +108,8 @@ def is_local(path):
     return not (path / ".git").exists()
 
 
-def local_md(folder, top_only=False):
-    """Markdown files in a folder without Git. Skips hidden and tool folders, nested repos and links."""
+def local_md(folder, top_only=False, types=(".md",)):
+    """Markdown files in a folder without Git (or files of other types). Skips hidden and tool folders, nested repos and links."""
     out = []
     for cur, dirs, files in os.walk(folder):
         dirs[:] = [] if top_only else sorted(
@@ -117,7 +117,7 @@ def local_md(folder, top_only=False):
             and not os.path.islink(os.path.join(cur, d)))
         for f in sorted(files):
             full = os.path.join(cur, f)
-            if f.lower().endswith(".md") and not f.startswith(".") and not os.path.islink(full):
+            if f.lower().endswith(types) and not f.startswith(".") and not os.path.islink(full):
                 out.append(Path(full).relative_to(folder).as_posix())
                 if len(out) >= MAX_LOCAL_FILES:
                     return out
@@ -224,6 +224,11 @@ def api_files(q):
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".svg": "image/svg+xml"}
 MAX_IMAGE = 10 * 1024 * 1024
+
+
+def api_images(q):
+    """Paths of the image files in a repo or folder, for the image button. Committed or not."""
+    return {"files": local_md(get_repo(q.get("repo", [""])[0]), types=tuple(IMAGE_TYPES))}
 
 
 def api_image(q):
@@ -1023,6 +1028,7 @@ def api_ask(d):
 
 
 GET_ROUTES = {"/api/repos": api_repos, "/api/files": api_files, "/api/file": api_file, "/api/image": api_image,
+              "/api/images": api_images,
               "/api/branches": api_branches,
               "/api/status": api_status, "/api/settings": api_settings, "/api/workspace": api_workspace}
 POST_ROUTES = {"/api/save": api_save, "/api/ask": api_ask, "/api/checkout": api_checkout, "/api/clone": api_clone, "/api/open": api_open,

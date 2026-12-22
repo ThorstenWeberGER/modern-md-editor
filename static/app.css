@@ -211,13 +211,21 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 
 /* ---- Floating selection toolbar */
 .bubble { position: fixed; z-index: 30; background: var(--btn); color: var(--btn-ink); border-radius: 10px; padding: 4px; box-shadow: var(--shadow-pop); }
-.bubble-row { display: flex; align-items: center; gap: 2px; }
+.bubble { max-width: calc(100vw - 16px); }
+.bubble-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 .bubble button { background: none; border: 0; color: var(--btn-ink); padding: 6px 9px; border-radius: 6px; font-size: 13px; font-weight: 500; }
 .bubble button:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-ink) 16%, var(--btn)); }
 .bubble button.on { background: color-mix(in srgb, var(--btn-ink) 26%, var(--btn)); }
 .bubble .ask-chip .ico { color: var(--btn-icon); width: 14px; height: 14px; }
 .bubble .sep { width: 1px; height: 18px; background: color-mix(in srgb, var(--btn-ink) 30%, var(--btn)); margin: 0 4px; }
 .bubble input { background: color-mix(in srgb, var(--btn-ink) 12%, var(--btn)); border: 1px solid color-mix(in srgb, var(--btn-ink) 30%, var(--btn)); color: var(--btn-ink); width: 240px; padding: 5px 9px; }
+
+.bubble .img-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 190px; overflow: auto; font-size: 13px; }
+.bubble .img-list li { padding: 5px 9px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.bubble .img-list li:hover, .bubble .img-list li.on { background: color-mix(in srgb, var(--btn-ink) 20%, var(--btn)); }
+.bubble .img-note { margin: 0; padding: 5px 9px; font-size: 12.5px; }
+.bubble .img-note:empty { display: none; }
+.bubble input::placeholder { color: color-mix(in srgb, var(--btn-ink) 75%, var(--btn)); opacity: 1; }
 
 /* ---- Slash menu */
 .slash { position: fixed; z-index: 30; width: 230px; max-height: 300px; overflow: auto; background: var(--panel); border: 1px solid var(--line);
@@ -241,9 +249,16 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .ProseMirror code { font-family: var(--mono); font-size: .84em; background: var(--rail); padding: 1px 5px; border-radius: 4px; }
 .ProseMirror pre { background: var(--rail); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; overflow: auto; white-space: pre; font-size: 14px; line-height: 1.55; }
 .ProseMirror pre code { background: none; padding: 0; font-size: inherit; }
-/* Raw HTML and images: kept as written, shown as text, never rendered */
+/* HTML: harmless tags are shown, everything else as raw text. Always kept as written. */
+.ProseMirror .md-html-view { cursor: default; }
+.ProseMirror .md-html-view summary { cursor: pointer; }
+.ProseMirror kbd { font: .8em var(--mono); background: var(--rail); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px; }
+.ProseMirror mark { background: var(--mark); color: inherit; }
+.ProseMirror sub, .ProseMirror sup { line-height: 0; }
 .ProseMirror .md-html { font: 13px/1.5 var(--mono); color: var(--ink-soft); background: var(--rail); border: 1px dashed var(--line); border-radius: var(--r); padding: 6px 12px; margin: .6em 0; white-space: pre-wrap; overflow-wrap: anywhere; opacity: .85; cursor: default; }
 .ProseMirror .md-html-inline { font: .8em var(--mono); background: var(--rail); border: 1px dashed var(--line); border-radius: 4px; padding: 0 4px; opacity: .85; }
+.ProseMirror .md-html-inline.md-tag-off, .ProseMirror .md-html-inline.md-tag-br { font-size: 0; padding: 0; border: 0; }
+.ProseMirror .md-html-inline.md-tag-br::after { content: "\A"; white-space: pre; }
 .ProseMirror .md-image { display: inline-block; font-size: .85em; background: var(--rail); border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; }
 .ProseMirror .md-image::before { content: "\1F5BC\FE0E  "; }
 .ProseMirror .md-img-wrap { display: inline-block; max-width: 100%; vertical-align: bottom; }
@@ -257,7 +272,7 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .ProseMirror .selectedCell { background: var(--tint); }
 .ProseMirror ul[data-type="taskList"] { list-style: none; padding-left: 0; }
 .ProseMirror ul[data-type="taskList"] li { display: flex; gap: 10px; }
-.ProseMirror ul[data-type="taskList"] li > label { margin-top: .35em; }
+.ProseMirror ul[data-type="taskList"] li > label { margin-top: 0; }
 .ProseMirror ul[data-type="taskList"] li > div { flex: 1; }
 .ProseMirror ::selection { background: var(--tint); }
 

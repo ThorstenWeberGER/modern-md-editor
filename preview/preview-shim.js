@@ -45,7 +45,7 @@ select order_id, amount from orders where amount > 0;
 
 <div align="center">Sample file with HTML</div>
 
-This file has HTML and a comment, so it opens in Markdown mode.
+This file has HTML and a comment. Both are saved exactly as written.
 `,
   };
   const BR = { current: 'main', local: ['main', 'docs/handbook-cleanup'], remote_only: ['feature/new-faq'] };
@@ -79,6 +79,7 @@ This file has HTML and a comment, so it opens in Markdown mode.
       if (c === undefined) throw new Error('Unknown sample file');
       return { content: c, branch: BR.current, version: ver(u.searchParams.get('path')) };
     }
+    if (name === 'images') return { files: [] };
     if (name === 'settings') return { preview: true };
     if (name === 'save') {
       const path = body.path;
