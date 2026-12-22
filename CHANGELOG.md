@@ -9,9 +9,6 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 - **Table button:** inserts a table of 3 x 3 cells filled with `x`, the first one ready to type over.
 - **Checkboxes line up with their text** in checklists.
 - **HTML shows as on GitHub:** headings, tables, `<details>`, `<kbd>`, centred pictures and other harmless tags are shown instead of a grey box with code. Only a fixed list of tags counts; scripts, styles, forms and frames never run and still show as raw text. The file keeps the HTML exactly as written.
-
-## 1.0.3 (unreleased)
-
 - **Neutral AI wording:** the interface says "Ask AI" and "AI assistant" and shows a speech bubble instead of Claude's name and the sparkle. Settings still name the services you can connect: Claude CLI, Anthropic API and OpenRouter.
 - **Checklists are no longer damaged:** `- [ ] item` showed raw `<input ...>` code, and editing such a list wrote that code into the file and unticked the boxes. Checkboxes show and save correctly again, and the list keeps its spacing. Numbered lists and lists where only some items have a box keep `[ ]` as text.
 - **Neutral instruction to the AI:** the prompt says "You are an AI assistant" instead of "You are Claude", so another model used through OpenRouter does not call itself Claude.
