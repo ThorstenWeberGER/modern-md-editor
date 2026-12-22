@@ -177,11 +177,9 @@
     sel.value = S.branch;
     const risky = !branch || branch === 'main' || branch === 'master';
     sel.className = risky ? 'warn' : '';
-    const w = $('branch-warn');
-    w.hidden = !risky;
-    w.textContent = !risky ? '' : branch
-      ? 'Commits on ' + branch + ' go straight to the shared branch. Choose "New branch…" in the list above to keep them apart.'
-      : 'Detached HEAD: commits need a new branch. Choose "New branch…" in the list above.';
+    sel.title = !risky ? 'Current branch' : branch
+      ? 'Commits on ' + branch + ' go straight to the shared branch. Choose "New branch…" to keep them apart.'
+      : 'Detached HEAD: commits need a new branch. Choose "New branch…".';
   }
   async function loadBranches(fetchFirst) {
     if (!S.repo) return;
@@ -384,13 +382,12 @@
   // Local folders have no Git: no branch, no commit message, Save writes the file.
   function showLocal(local) {
     S.local = local;
-    $('local-note').hidden = !local;
     $('git-row').hidden = false; $('newbranch-row').hidden = true;
     $('branch').disabled = $('fetch').disabled = local;
     if (local) {
       $('branch').replaceChildren(el('option', '', 'No Git'));
       $('branch').classList.remove('warn');
-      $('branch-warn').hidden = true;
+      $('branch').title = 'This folder has no Git. Save writes the file on this computer.';
     }
     renderSC();
   }

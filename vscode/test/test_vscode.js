@@ -150,6 +150,17 @@ function makeContext() {
   let s = await sizes(null, null);
   check('plugin marks the page as VS Code', s.vscode, s);
   s = await sizes('13px', '17px');
+  // VS Code puts its own default style before the page's: body { padding: 0 20px }
+  const bar = await page.evaluate(() => {
+    const st = document.createElement('style'); st.textContent = 'body { padding: 0 20px; }'; document.head.prepend(st);
+    document.documentElement.style.setProperty('--vscode-font-family', '"VS Font", sans-serif');
+    const b = document.querySelector('.bar').getBoundingClientRect(), g = document.getElementById('settings-btn').getBoundingClientRect();
+    const font = (q) => getComputedStyle(document.querySelector(q)).fontFamily.replace(/"/g, '');
+    const out = { left: b.left, right: innerWidth - b.right, gear: innerWidth - g.right, bar: font('.bar button'), ai: font('.claude'), doc: font('.ProseMirror') };
+    st.remove(); return out;
+  });
+  check('top bar from edge to edge, buttons on the right', bar.left === 0 && bar.right === 0 && bar.gear < 30, bar);
+  check('bar and AI panel use the interface font of VS Code, the document its own', bar.bar === 'VS Font, sans-serif' && bar.ai === bar.bar && !bar.doc.includes('VS Font'), bar);
   check('interface text uses --vscode-font-size', s.body === 13 && s.button === 13 && near(s.path, 13 * 13 / 14), s);
   check('document text uses --vscode-editor-font-size', s.doc === 17 && s.h1 === 34 && s.source === 17 && s.pre === 14 && s.html === 13, s);
   s = await sizes('11px', '20px');

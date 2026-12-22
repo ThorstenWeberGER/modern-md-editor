@@ -47,7 +47,7 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - Save = write the file to disk, in repos too. Commit (the checked changed files, on the current branch) and Sync (pull fast-forward only, then push the current branch) are separate steps in Source Control. No pull request.
 
 ## Layout
-- **Left sidebar, top section "Repository and Git"** (one block): the app name, the folder header, then Source Control: one row with the branch picker, Fetch and Push/Pull; the main/master explanation, Save, status, and the changed files with Commit when there are any. Without Git the row stays in place, greyed out.
+- **Left sidebar, top section "Repository and Git"** (one block): the app name, the folder header, then Source Control: one row with the branch picker, Fetch and Push/Pull; Save, status, and the changed files with Commit when there are any. Without Git the row stays in place, greyed out.
 - **Look:** the left bar follows VS Code (13 px system font, small capital section titles, 22 px file rows from edge to edge, flat 28 px controls with 4 px corners). Title bar, top bar and left bar are one surface, as in Windows 11 apps; the document and the AI panel lie on it with a rounded corner.
 - **Folder header** (under the app name, like VS Code's Explorer title): the open folder's name, its full path as tooltip, and a **Change** button to open another folder (see Desktop window and Browser mode). Not in the VS Code plugin.
 - **Left sidebar, below:** file filter and the file tree of the open folder and branch (see File browser). While the files load, the list says "Loading…"; if loading fails, the error shows there instead.
@@ -88,7 +88,7 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 
 ## Local folders
 - Listed on the start screen next to the repos, marked "folder".
-- Branch, Fetch and Push are greyed out ("No Git"); there is no list of changes. A note says Save writes the file on this computer.
+- Branch, Fetch and Push are greyed out ("No Git"); there is no list of changes. The tooltip says Save writes the file on this computer.
 - **Save** writes the file in place, keeping its BOM and line endings. It writes a temp file next to it and swaps it in, so the file is never half written.
 - **Outside changes are never overwritten.** Opening a file returns a `version` (SHA-256 of the bytes). Save sends it back and is refused with 409 if the file on disk differs. The editor shows the reason; the user reopens the file.
 - No Git commands run for a local folder. In VS Code, any `.md` file opens the same way, with or without Git; VS Code saves it.
@@ -99,7 +99,7 @@ Open markdown files from local Git repos or plain folders, edit them in a Docs-s
 - **Checkout is refused** if the repo has uncommitted changes to tracked files, or if the editor has unsaved changes the user does not discard.
 - **New branch…** is the first entry in the branch picker. A name field takes the place of the row; Enter or Create makes the branch from the current commit and switches to it, Escape or × cancels. The open file, unsaved text and uncommitted changes stay. A name that exists here or on GitHub is refused.
 - **Fetch** (round arrows, tooltip: refreshes the branch list and the ↑↓ counts, changes no files) runs `git fetch --prune origin`.
-- **main or master:** the branch picker turns yellow and a note under it says "Commits on main go straight to the shared branch. Choose "New branch…" in the list above to keep them apart." Detached HEAD: the note says commits need a new branch.
+- **main or master:** the branch picker turns yellow; its tooltip says that commits go straight to the shared branch and points to "New branch…". Detached HEAD: yellow too, the tooltip says commits need a new branch.
 
 ## Source Control (Git repos)
 - **Save writes, Commit records, Sync uploads.** Save (button or Ctrl+S) only writes the open file, in repos the same way as in local folders, with the same `version` check (409 if the file changed on disk since it was opened; a save without a `version` is refused). Nothing is committed or pushed on Save.

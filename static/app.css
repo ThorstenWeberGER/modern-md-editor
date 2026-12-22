@@ -45,7 +45,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; padding: 0; } /* VS Code gives web pages a side padding of 20 px */
 body { background: var(--ground); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; }
 ::selection { background: var(--tint); }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -90,9 +90,9 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 
 /* ---- Left sidebar */
 .side { width: 290px; flex: none; display: flex; flex-direction: column; background: var(--rail); min-height: 0; }
-.git { display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 12px 16px; max-height: 65%; overflow-y: auto; border-bottom: 1px solid var(--line); }
+.git { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 8px 16px; max-height: 65%; overflow-y: auto; border-bottom: 1px solid var(--line); }
 .brand { display: block; font: var(--head-weight) 19px/1.15 var(--head); letter-spacing: var(--head-track); text-transform: var(--head-case); font-stretch: var(--head-stretch); margin-bottom: 10px; color: var(--ink); }
-.side .brand { margin: 0 0 6px; }
+.side .brand { margin: 0; }
 html:not([data-skin]) .claude-head strong, html:not([data-skin]) .settings h2 { font: 600 14px/1.4 var(--ui); letter-spacing: 0; }
 html:not([data-skin]) .side .brand, html[data-skin="git"] .side .brand, html[data-skin="dark2026"] .side .brand { font: 600 13px/1.4 var(--ui); letter-spacing: 0; }
 .lbl { font-size: 12.5px; font-weight: 500; color: var(--ink-soft); }
@@ -104,11 +104,11 @@ html:not([data-skin]) .side .brand, html[data-skin="git"] .side .brand, html[dat
 .status:empty { min-height: 0; }
 .status.ok { color: var(--ink); }
 .status.bad { color: var(--err); }
-.inline { display: flex; gap: 6px; }
+.inline { display: flex; gap: 4px; }
 .inline select, .inline input { flex: 1; min-width: 0; }
 .inline button { flex: none; }
 
-.files-head { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 6px 16px; }
+.files-head { display: flex; flex-direction: column; gap: 2px; padding: 4px 12px 4px 16px; }
 .files-title { display: flex; align-items: center; justify-content: space-between; }
 #files { list-style: none; margin: 0; padding: 0 0 16px; overflow: auto; flex: 1; min-height: 60px; }
 #files li { display: flex; align-items: center; gap: 2px; min-height: 22px; padding: 0 12px 0 calc(8px + var(--lvl, 0) * 10px); line-height: 22px; cursor: pointer; color: var(--ink-2); min-width: 0; }
@@ -316,6 +316,7 @@ input[type=password] { border: 1px solid var(--line-strong); border-radius: var(
 
 /* ---- Inside VS Code: one file, VS Code saves and commits */
 .embedded .side, .embedded #state { display: none; }
+.embedded .path { flex: 1; } /* the buttons stay on the right */
 
 /* ---- Skin fonts (each file loads only when a skin uses it) */
 @font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/instrument-serif-latin-400-normal.woff2) format("woff2"); }
@@ -481,8 +482,6 @@ html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-.local-note { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
-html[data-skin="git"] .git .local-note { color: #c7ccff; }
 
 /* ---- VS Code plugin: text sizes follow VS Code (html.vscode is set by vscode/webview-shim.js; other hosts never match).
    --vscode-font-size is VS Code's interface size, --vscode-editor-font-size its editor.fontSize; VS Code updates both live.
@@ -493,7 +492,7 @@ html[data-skin="git"] .git .local-note { color: #c7ccff; }
   --ui: var(--vscode-font-family, system-ui, sans-serif); --head: var(--ui); --head-weight: 600; font-family: var(--ui); }
 :root.vscode body, :root.vscode .msg, :root.vscode .diff { font-size: var(--mde-ui); }
 :root.vscode .lbl, :root.vscode .claude-head .muted, :root.vscode .change-head, :root.vscode .check .hint,
-:root.vscode .ai .hint, :root.vscode .ai-result, :root.vscode .local-note { font-size: calc(var(--mde-ui) * 12.5 / 14); }
+:root.vscode .ai .hint, :root.vscode .ai-result { font-size: calc(var(--mde-ui) * 12.5 / 14); }
 :root.vscode .version { font-size: calc(var(--mde-ui) * 12 / 14); }
 :root.vscode .error, :root.vscode .status, :root.vscode .path, :root.vscode .state, :root.vscode .t-quote.whole,
 :root.vscode .change .undo, :root.vscode .chips button, :root.vscode .bubble button { font-size: calc(var(--mde-ui) * 13 / 14); }
@@ -523,12 +522,12 @@ html[data-skin="git"] .git .local-note { color: #c7ccff; }
 #fetch, #newbranch-x { width: 28px; padding: 0; }
 #newbranch-row input { min-width: 0; }
 #sc-sync { min-width: 62px; }
-.branch-warn { margin: 0; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--warn-bg); color: var(--ink-2); font-size: 12px; line-height: 1.35; }
-html[data-skin="git"] .git .branch-warn, html[data-skin="git"] .git .sc-note { color: #141a33; background: #fff4d6; border-color: #ffc34d; }
-.sc { display: flex; flex-direction: column; gap: 6px; }
-.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+html[data-skin="git"] .git .sc-note { color: #141a33; background: #fff4d6; border-color: #ffc34d; }
+.sc { display: flex; flex-direction: column; gap: 4px; }
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
 .sc-counts { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
-.sc-body { display: flex; flex-direction: column; gap: 6px; }
+.sc-body { display: flex; flex-direction: column; gap: 4px; }
+.sc-body .lbl { margin-top: 4px; }
 html[data-skin="git"] .git .sc-path, html[data-skin="git"] .git .sc-state, html[data-skin="git"] .git .sc-counts { color: #fff; }
 html[data-skin="git"] .git .sc-files li:hover { background: #2a37c4; }
 .sc-files { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; max-height: 9.5em; }
