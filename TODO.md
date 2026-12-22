@@ -7,6 +7,7 @@ Open items, newest first. Each one goes into `SPEC.md` before it is built.
   - Changed for 1.1.0 (a guess, the cause is unknown): no keywords, shorter plugin README, each AI service named once, neutral AI wording in the interface.
   - After the week: write to VSMarketplace@microsoft.com again, list these changes and ask which policy section is meant.
   - When cleared: set the date of 1.1.0 in `CHANGELOG.md`, tag `v1.1.0`, then fill in the result in `docs/publishing-vscode-marketplace.md`.
+  - With the release of 1.1.0: remove the "not released yet" note from "Good to know" in `README.md`. Once the plugin is in the Marketplace: put the badge and "search for Modern MD Editor" back under "Use it in VS Code".
   - Optional: also publish to Open VSX (Cursor, VSCodium): needs the secret `OVSX_PAT` and the namespace, see the guide.
 - **Done in 1.1.0: neutral AI wording instead of Claude branding.** "Ask AI", "AI assistant" and a speech bubble. Settings keep the real names of the services.
 

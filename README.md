@@ -4,7 +4,6 @@
 
 [![Tests and build](https://github.com/ThorstenWeberGER/modern-md-editor/actions/workflows/build.yml/badge.svg)](https://github.com/ThorstenWeberGER/modern-md-editor/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/ThorstenWeberGER/modern-md-editor?include_prereleases&label=release)](https://github.com/ThorstenWeberGER/modern-md-editor/releases)
-[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code-Marketplace-007ACC?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=thorstenweberger.modern-md-editor)
 [![MIT licence](https://img.shields.io/github/license/ThorstenWeberGER/modern-md-editor)](LICENSE)
 
 **Write and improve your handbooks, notes and guides like in Word, with an AI assistant at your side. Select a sentence, ask about it, and the assistant knows exactly which words you mean.**
@@ -23,7 +22,8 @@ Of course I wanted this in my everyday workbench, VS Code, with the tools I alre
 
 ## What you get
 
-- **No symbols to learn.** Select text and a toolbar appears, as in Word: bold, headings, lists, links. A right click opens it too, to insert a table or a picture from your folder. Or type `/` on an empty line to add a heading, list or table.
+- **No symbols to learn.** Select text and a toolbar appears, as in Word: bold, headings, lists, links. Or type `/` on an empty line to add a heading, list or table.
+- **Insert pictures and tables with a right click.** Click **Image** and pick a picture: the editor lists the folders and images of your project while you type, and fills in the right path. **Table** adds three by three cells, ready to type over.
 - **Ask AI about the exact sentence you mean.** Select it, click **Ask AI** and write what you want, such as "make this shorter" or "is this clear to a new colleague?". No copying text into a chat window, no explaining where it is in the file. It works like a comment in a shared document, except an AI assistant answers and can make the edit for you.
 - **Nothing changes unless you say so.** The assistant suggests and explains. It only rewrites when you tell it to. Every change shows like tracked changes in Word, and one click undoes it.
 - **Uses your writing rules, if you have them.** If you already keep writing rules for Claude Code, one setting makes the assistant follow them here too.
@@ -53,7 +53,7 @@ When you are done, save. If your files live on GitHub, you can upload your chang
 
 There are two ways to use it. Both look and work the same.
 
-- **In VS Code (recommended).** VS Code is Microsoft's free editor, which many teams already use for their GitHub projects. The editor installs into it in a few clicks. See [Use it in VS Code](#use-it-in-vs-code).
+- **In VS Code (recommended).** VS Code is Microsoft's free editor, which many teams already use for their GitHub projects. You download one file and install it there. See [Use it in VS Code](#use-it-in-vs-code).
 - **As an app of its own** for Windows, Mac and Linux, if you do not use VS Code. See [Use it as an app](#use-it-as-an-app).
 
 Either way, you also need one AI service:
@@ -68,25 +68,23 @@ A key is like a password that lets the editor use your paid account. You paste i
 
 ![VS Code with a markdown file open in Modern MD Editor: the formatted document in the middle, the AI assistant on the right](docs/images/vscode.png)
 
-1. In VS Code, open the Extensions view (`Ctrl+Shift+X`, Mac: `Cmd+Shift+X`).
-2. Search for **Modern MD Editor** and click **Install**.
+The plugin is not in the VS Code Marketplace yet, so searching for it finds nothing. Install it from a file:
+
+1. Download [modern-md-editor.vsix](https://github.com/ThorstenWeberGER/modern-md-editor/releases/latest/download/modern-md-editor.vsix).
+2. In VS Code, open the command palette (`Ctrl+Shift+P`, Mac: `Cmd+Shift+P`), run **Extensions: Install from VSIX...** and pick the file.
 3. Open a markdown file and click **Open in Modern MD Editor** at the top right of the file (or right-click the file in the list on the left). **Reopen as Text** takes you back to the plain text.
 4. Click the gear at the top of the editor and connect an AI service.
 
 VS Code saves the file. To upload your changes to GitHub, use VS Code's Source Control view (the branch icon in the bar on the far left).
 
 <details>
-<summary>Optional: always open markdown files in this editor, or install without the Marketplace</summary>
+<summary>Optional: always open markdown files in this editor</summary>
 
 **Always open `.md` files here:** open any `.md` file, right-click its tab, choose **Reopen Editor With...**, then **Configure default editor for '*.md'...** and pick **Modern MD Editor**. To go back, pick **Text Editor** the same way. Or add this line to your VS Code `settings.json`:
 
 ```json
 "workbench.editorAssociations": { "*.md": "modernMdEditor.editor" }
 ```
-
-**Cursor or VSCodium:** search for the same name; it comes from Open VSX.
-
-**Without the Marketplace:** download `modern-md-editor.vsix` from the [latest release](https://github.com/ThorstenWeberGER/modern-md-editor/releases), then run **Extensions: Install from VSIX...** from the command palette (`Ctrl+Shift+P`).
 
 </details>
 
@@ -127,9 +125,12 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 
 - **Find files fast.** Your files show as folders you can open and close. Type in the filter to narrow the list, or press Ctrl+P to jump to any file by typing part of its name.
 - **See your pictures.** Images stored with your documents show in the text, as on GitHub.
-- **Leave special parts alone.** Parts written in HTML (web code) show as on GitHub and stay exactly as they were. Code that could do harm never runs; it shows as plain text in a grey box. The **Markdown** button shows the plain text when you need it.
+- **Read pages that mix markdown and HTML.** Harmless HTML (web code) shows much as on GitHub: centred pictures, tables, fold-out sections. It stays in the file exactly as it was. Code that could do harm never runs; it shows as plain text in a grey box. The **Markdown** button shows the plain text when you need to change it.
+- **Tick off checklists.** Lists with `[ ]` and `[x]` show boxes you can tick.
 - **Work in any folder.** Folders that are not on GitHub work too: Save simply writes the file.
 - **Choose a look.** Eight designs, from calm to a bold yellow and black, plus a dark one. In VS Code you can give the whole window the same look: pick "Modern MD: ..." in VS Code's colour themes.
+
+![A page that mixes markdown and HTML: a checklist and a table in markdown, then keys, a fold-out section and a table in HTML, and a script shown as plain text](docs/images/html.png)
 
 ![The same file in four other designs](docs/images/skins.png)
 
@@ -171,7 +172,10 @@ Click the gear icon at the top.
 - **Conversations with the assistant are not kept.** They disappear when you open another file.
 - **Merging is not built in.** If you and a teammate changed the same project at the same time, the editor shows "Diverged". Combine the two in GitHub Desktop, then click **Fetch** in the editor so it sees the result.
 - **A "Connect to GitHub" window may pop up.** It comes from Git, not from the editor, when Git needs your GitHub login. Sign in once. If a second window stays open after "Authentication Succeeded", close it. In VS Code, turning off the setting **Git: Autofetch** stops it from appearing at start.
-- **Version 1.0.** It works and is tested. The Windows and Mac apps are tested automatically, not yet by hand on each system. What changed in each version is in the [changelog](CHANGELOG.md).
+- **Right click opens the toolbar, not the usual menu.** Hold Shift while you right-click to get the usual menu, for example for paste or spelling.
+- **Links inside HTML do not open.** Hover over them to see the address. Normal markdown links are not affected.
+- **This page describes version 1.1.0, which is not released yet.** The downloads still give you 1.0.2, without the right click, the **Image** and **Table** buttons and formatted HTML. In 1.0.2, do not edit checklists in the formatted view: it damages them. Use the **Markdown** button for those files.
+- **Tested, but not on every system by hand.** The Windows and Mac apps are tested automatically, not yet by hand on each system. What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## For developers
 
