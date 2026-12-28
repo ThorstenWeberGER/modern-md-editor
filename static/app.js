@@ -19,9 +19,8 @@
   const HOST = window.MDE_HOST || null;
   const EMBEDDED = !!(HOST && HOST.embedded); // inside VS Code: one file, VS Code saves and commits
   if (EMBEDDED) document.documentElement.classList.add('embedded');
-  // Inside VS Code the first skin takes all colours from the VS Code theme, and is the default there.
-  const SKINS = [
-    ...(EMBEDDED ? [['vscode', 'VS Code']] : []),
+  // Inside VS Code there is one skin only: every colour from the VS Code theme. Elsewhere it is not offered.
+  const SKINS = EMBEDDED ? [['vscode', 'VS Code']] : [
     ['quiet', 'Quiet'], ['git', 'Git block'], ['contact', 'Contact sheet'], ['departure', 'Departure board'],
     ['riso', 'Risograph'], ['darkroom', 'Darkroom'], ['distill', 'Distillation'], ['dark2026', 'Dark 2026'],
   ];
@@ -58,7 +57,7 @@
     const bar = document.querySelector('.bar'), path = $('path');
     HOST.api('/api/title-bar', { back: hex(getComputedStyle(bar).backgroundColor), text: hex(getComputedStyle(path).color) }).catch(() => { /* looks only */ });
   }
-  applySkin(pref.get('skin', DEFAULT_SKIN)); // before first paint of the rest of the page
+  applySkin(pref.get('skin', DEFAULT_SKIN)); // in VS Code a skin saved by 1.0 is not in SKINS: VS Code // before first paint of the rest of the page
   settings.personal = pref.get('personal', 'on') !== 'off';
 
   async function api(url, body) {
@@ -1291,6 +1290,7 @@
 
   function buildSettings() {
     const box = $('skins');
+    $('skin-set').hidden = SKINS.length < 2; // VS Code plugin: no choice, it follows the VS Code theme
     SKINS.forEach(([id, name]) => {
       const lab = el('label', 'skin-opt');
       const r = el('input'); r.type = 'radio'; r.name = 'skin'; r.value = id; r.checked = settings.skin === id;
@@ -1305,7 +1305,7 @@
     const btn = $('settings-btn'), panel = $('settings');
     const show = (on) => {
       panel.hidden = !on; btn.setAttribute('aria-expanded', String(on));
-      if (on) (panel.querySelector('input[name=skin]:checked') || panel.querySelector('input')).focus();
+      if (on) (panel.querySelector('#skin-set:not([hidden]) input:checked') || panel.querySelector('input:not([name=skin])')).focus();
     };
     btn.onclick = () => { if (panel.hidden) loadAi(); show(panel.hidden); };
     panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { show(false); btn.focus(); } });

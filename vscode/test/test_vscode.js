@@ -192,7 +192,7 @@ function makeContext() {
     b.classList.remove('vscode-dark');
     return out;
   });
-  check('VS Code skin is the default in the plugin', look.skin === 'vscode', look);
+  check('the plugin always uses the VS Code skin', look.skin === 'vscode', look);
   check('VS Code skin takes the theme colours', look.panel === 'rgb(30, 31, 32)' && look.doc === 'rgb(204, 204, 204)' && look.button === 'rgb(0, 120, 212)' && look.scheme === 'dark', look);
   check('a theme switch changes the colours at once', look.switched === 'rgb(200, 30, 40)', look);
 
@@ -238,12 +238,7 @@ function makeContext() {
   await page.click('#settings-btn');
   await page.locator('#backend').waitFor();
   check('AI settings name the secret storage', (await page.locator('#ai').innerText()).includes("VS Code's secret storage (encrypted"));
-  const firstSkin = await page.locator('.skin-opt').first();
-  check('Settings list VS Code first, checked', (await firstSkin.innerText()).trim() === 'VS Code' && await firstSkin.locator('input').isChecked());
-  check('nine skins in the plugin', await page.locator('#skins input[name=skin]').count() === 9);
-  await page.locator('.skin-opt', { hasText: 'Risograph' }).click();
-  await new Promise((r) => setTimeout(r, 200));
-  check('skin saved in VS Code state', (context._state.get('mde.prefs') || {}).skin === 'riso', context._state.get('mde.prefs'));
+  check('no skin choice in the plugin: it follows VS Code', await page.locator('#skin-set').isHidden() && await page.locator('.skin-opt').count() === 1);
   await page.selectOption('#backend', 'openrouter');
   await page.locator('#key-openrouter').waitFor();
   await page.fill('#key-openrouter', 'or-vscode-test-key'); await page.fill('#model-openrouter', 'vendor/model-2');
@@ -285,11 +280,13 @@ function makeContext() {
   const picsFile = path.join(root, 'docs', 'pics.md');
   fs.writeFileSync(picsFile, picsMd);
   const pics = makeDoc(picsFile, vscode.EndOfLine.LF);
+  await context.globalState.update('mde.prefs', { ...(context._state.get('mde.prefs') || {}), skin: 'dark2026' }); // saved by 1.0
   current = { ...panel, webview: { ...panel.webview, options: {}, html: '' } };
   await provider.resolveCustomTextEditor(pics, current, {});
   check('webview reads only the plugin files', (current.webview.options.localResourceRoots || []).every((u) => u.fsPath === path.join(EXT, 'media')), current.webview.options.localResourceRoots);
   await page.goto('http://mde.test/webview');
   await page.locator('#editor h1').waitFor();
+  check('a skin saved by 1.0 is ignored: VS Code colours', await page.evaluate(() => document.documentElement.dataset.skin) === 'vscode');
   await page.waitForFunction(() => [...document.querySelectorAll('#editor img.md-img')].filter((i) => i.complete && i.naturalWidth > 0).length === 2, null, { timeout: 5000 }).catch(() => {});
   const shown = await page.$$eval('#editor img.md-img', (els) => els.map((e) => e.alt + ':' + e.naturalWidth + ':' + e.src.slice(0, 21)));
   check('relative and root images show as pictures', JSON.stringify(shown) === JSON.stringify(['Shot:1:data:image/png;base64', 'Root:1:data:image/png;base64']), shown);

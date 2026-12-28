@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 
 ## 1.1.0 (unreleased)
 
-- **VS Code plugin follows your VS Code theme:** a new skin, **VS Code**, takes every colour from the current VS Code colour theme (light, dark and high contrast) and changes at once when you switch themes. It is the default in the plugin and listed first in Settings; if you already picked a skin, you keep it. Outside VS Code it is not offered.
+- **VS Code plugin follows your VS Code theme:** the plugin takes every colour from the current VS Code colour theme (light, dark and high contrast) and changes at once when you switch themes. Its Settings no longer offer skins, and a skin picked in 1.0 is ignored. The app outside VS Code keeps its eight skins.
 - **Modern look:** title bar, top bar and left bar are one calm surface, as in Windows 11 apps, with flat controls and the system's own font. On Windows 11 the title bar takes the app's colour instead of plain blue and follows the look you choose. The Windows app has its own icon.
 - **The left bar looks like VS Code's,** with compact file rows. Branch, Fetch, Push/Pull, Save and Commit sit together at the top; in a folder without Git they are greyed out.
 - **New branch from the branch list:** choose "New branch…", type the name, press Enter. Your changes come along. The extra field above the commit message is gone.
