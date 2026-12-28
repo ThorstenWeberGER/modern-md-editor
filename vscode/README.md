@@ -18,7 +18,8 @@ To open markdown files here every time, right-click a file's tab, choose **Reope
 
 - **Pictures** stored in your workspace show in the text.
 - **HTML stays as it is:** harmless HTML shows as on GitHub, everything else as plain text in a grey box. Nothing in it runs, and it is saved exactly as written.
-- **Eight skins** for the editor, with all fonts bundled.
+- **Follows your VS Code theme** by default: light, dark or high contrast, and it changes when you switch themes.
+- **Eight more skins** for the editor, with all fonts bundled.
 - **Colour themes** for the whole window: run **Preferences: Color Theme** and pick "Modern MD: ...".
 - **Works offline.** Only the optional assistant needs a connection.
 

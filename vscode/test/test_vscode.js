@@ -171,6 +171,31 @@ function makeContext() {
   check('a skin with its own document size still follows VS Code', skinDoc === 20, skinDoc);
   await sizes('13px', '14px');
 
+  // colours: the VS Code skin is the default in the plugin and takes every colour from the VS Code theme, at once
+  const look = await page.evaluate(async () => {
+    const h = document.documentElement, b = document.body, get = (el, p) => getComputedStyle(el)[p];
+    const settle = () => new Promise((r) => setTimeout(r, 300)); // buttons fade their colour for .15 s
+    const out = { skin: h.dataset.skin };
+    h.style.setProperty('--vscode-editor-background', 'rgb(30, 31, 32)');
+    h.style.setProperty('--vscode-editor-foreground', 'rgb(204, 204, 204)');
+    h.style.setProperty('--vscode-button-background', 'rgb(0, 120, 212)');
+    b.classList.add('vscode-dark');
+    await settle();
+    out.panel = getComputedStyle(h).getPropertyValue('--panel').trim();
+    out.doc = get(document.querySelector('.ProseMirror'), 'color');
+    out.button = get(document.querySelector('#ask-btn'), 'backgroundColor');
+    out.scheme = get(b, 'colorScheme');
+    h.style.setProperty('--vscode-button-background', 'rgb(200, 30, 40)');
+    await settle();
+    out.switched = get(document.querySelector('#ask-btn'), 'backgroundColor');
+    ['--vscode-editor-background', '--vscode-editor-foreground', '--vscode-button-background'].forEach((v) => h.style.removeProperty(v));
+    b.classList.remove('vscode-dark');
+    return out;
+  });
+  check('VS Code skin is the default in the plugin', look.skin === 'vscode', look);
+  check('VS Code skin takes the theme colours', look.panel === 'rgb(30, 31, 32)' && look.doc === 'rgb(204, 204, 204)' && look.button === 'rgb(0, 120, 212)' && look.scheme === 'dark', look);
+  check('a theme switch changes the colours at once', look.switched === 'rgb(200, 30, 40)', look);
+
   // checklists: a checkbox in the page, plain "- [ ]" in the file, spacing kept; numbered and mixed lists stay as written
   const edited = async (md) => {
     doc.set('# Tasks\r\n\r\nMarker ' + md.length + '.\r\n\r\n' + md.replace(/\n/g, '\r\n'));
@@ -213,6 +238,9 @@ function makeContext() {
   await page.click('#settings-btn');
   await page.locator('#backend').waitFor();
   check('AI settings name the secret storage', (await page.locator('#ai').innerText()).includes("VS Code's secret storage (encrypted"));
+  const firstSkin = await page.locator('.skin-opt').first();
+  check('Settings list VS Code first, checked', (await firstSkin.innerText()).trim() === 'VS Code' && await firstSkin.locator('input').isChecked());
+  check('nine skins in the plugin', await page.locator('#skins input[name=skin]').count() === 9);
   await page.locator('.skin-opt', { hasText: 'Risograph' }).click();
   await new Promise((r) => setTimeout(r, 200));
   check('skin saved in VS Code state', (context._state.get('mde.prefs') || {}).skin === 'riso', context._state.get('mde.prefs'));

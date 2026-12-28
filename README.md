@@ -129,7 +129,7 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 - **Tick off checklists.** Lists with `[ ]` and `[x]` show boxes you can tick.
 - **Work in any folder.** Folders that are not on GitHub work too: Save simply writes the file.
 - **Make it bigger or smaller.** In the app, press Ctrl and + or -, and Ctrl 0 to go back (Mac: Cmd).
-- **Choose a look.** Eight designs, from calm to a bold yellow and black, plus a dark one. In VS Code you can give the whole window the same look: pick "Modern MD: ..." in VS Code's colour themes.
+- **Choose a look.** Eight designs, from calm to a bold yellow and black, plus a dark one. In VS Code the editor takes the colours of your VS Code theme by default, light or dark, and changes with it. Or go the other way and give the whole window an editor look: pick "Modern MD: ..." in VS Code's colour themes.
 
 ![A page that mixes markdown and HTML: a checklist and a table in markdown, then keys, a fold-out section and a table in HTML, and a script shown as plain text](docs/images/html.png)
 

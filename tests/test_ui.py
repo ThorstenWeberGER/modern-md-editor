@@ -303,6 +303,7 @@ try:
     check("settings closed at start", pg.locator("#settings").is_hidden() and pg.locator("#settings-btn").get_attribute("aria-expanded")=="false")
     pg.click("#settings-btn"); expect(pg.locator("#settings")).to_be_visible()
     check("eight skins, Quiet checked", pg.locator("#skins input[name=skin]").count()==8 and pg.locator("#skins input[value=quiet]").is_checked())
+    check("no VS Code skin outside VS Code", pg.locator("#skins input[value=vscode]").count()==0)
     bg0=pg.evaluate("()=>getComputedStyle(document.body).backgroundColor")
     pg.locator(".skin-opt",has_text="Departure board").click()
     check("skin applies at once", pg.evaluate("()=>document.documentElement.dataset.skin")=="departure" and pg.evaluate("()=>getComputedStyle(document.body).backgroundColor")!=bg0)

@@ -93,8 +93,9 @@ input::placeholder, textarea::placeholder { color: var(--ink-soft); }
 .git { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 8px 16px; max-height: 65%; overflow-y: auto; border-bottom: 1px solid var(--line); }
 .brand { display: block; font: var(--head-weight) 19px/1.15 var(--head); letter-spacing: var(--head-track); text-transform: var(--head-case); font-stretch: var(--head-stretch); margin-bottom: 10px; color: var(--ink); }
 .side .brand { margin: 0; }
-html:not([data-skin]) .claude-head strong, html:not([data-skin]) .settings h2 { font: 600 14px/1.4 var(--ui); letter-spacing: 0; }
-html:not([data-skin]) .side .brand, html[data-skin="git"] .side .brand, html[data-skin="dark2026"] .side .brand { font: 600 13px/1.4 var(--ui); letter-spacing: 0; }
+html:not([data-skin]) .claude-head strong, html:not([data-skin]) .settings h2,
+html[data-skin="vscode"] .claude-head strong, html[data-skin="vscode"] .settings h2 { font: 600 14px/1.4 var(--ui); letter-spacing: 0; }
+html:not([data-skin]) .side .brand, html[data-skin="vscode"] .side .brand, html[data-skin="git"] .side .brand, html[data-skin="dark2026"] .side .brand { font: 600 13px/1.4 var(--ui); letter-spacing: 0; }
 .lbl { font-size: 12.5px; font-weight: 500; color: var(--ink-soft); }
 .side .lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; } /* like VS Code's section titles */
 .git #save { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
@@ -454,7 +455,45 @@ html[data-skin="dark2026"] {
 html[data-skin="dark2026"] .seg button.on { box-shadow: 0 0 0 1px var(--line-strong); }
 html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
 
+/* VS Code (plugin only, its default): every colour from the VS Code colour theme, through the variables VS Code
+   sets on every webview. Light, dark and high contrast themes; a theme switch changes them at once. Fonts stay Quiet's.
+   The last value of each var() is Quiet's colour, for a theme that leaves one out. */
+html[data-skin="vscode"] {
+  --panel: var(--vscode-editor-background, #ffffff);
+  --ground: var(--vscode-sideBar-background, var(--vscode-editor-background, #faf9f5));
+  --rail: var(--vscode-sideBar-background, var(--vscode-editor-background, #f4f3ee));
+  --hover: var(--vscode-list-hoverBackground, #ecebe4);
+  --tint: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground, #e8e6dd));
+  --line: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--vscode-editorGroup-border, #e6e3d9)));
+  --line-strong: var(--vscode-contrastBorder, var(--vscode-input-border, var(--vscode-editorWidget-border, #d3cfc2)));
+  --ink: var(--vscode-editor-foreground, var(--vscode-foreground, #1f1e1c));
+  --ink-2: var(--vscode-foreground, #3d3c38);
+  --ink-soft: var(--vscode-descriptionForeground, #63615a);
+  --btn: var(--vscode-button-background, #2b2a27);
+  --btn-hi: var(--vscode-button-hoverBackground, var(--vscode-button-background, #3d3c38));
+  --btn-ink: var(--vscode-button-foreground, #ffffff);
+  --btn-icon: var(--vscode-button-foreground, #f0b49c);
+  --clay: var(--vscode-textLink-foreground, #c2613f);
+  --mark: var(--vscode-editor-findMatchHighlightBackground, #f7ead9);
+  --mark-on: var(--vscode-editor-findMatchBackground, #f1d9bd);
+  --mark-line: var(--vscode-editor-findMatchBorder, var(--vscode-focusBorder, #dcae84));
+  --warn: var(--vscode-editorWarning-foreground, #c99a3a);
+  --warn-bg: var(--vscode-inputValidation-warningBackground, #fbf3e1);
+  --warn-line: var(--vscode-inputValidation-warningBorder, #ecdcb4);
+  --err: var(--vscode-errorForeground, #a23b2c);
+  --focus: var(--vscode-focusBorder, #8f8c83);
+  --ins: var(--vscode-diffEditor-insertedTextBackground, #e4efe1);
+  --ins-ink: var(--vscode-gitDecoration-addedResourceForeground, #2d5a34);
+  --del: var(--vscode-diffEditor-removedTextBackground, #f6e4e0);
+  --del-ink: var(--vscode-gitDecoration-deletedResourceForeground, #8c3a2f);
+  --shadow-pop: 0 2px 8px var(--vscode-widget-shadow, rgba(40, 36, 28, .22));
+}
+html[data-skin="vscode"] body.vscode-dark, html[data-skin="vscode"] body.vscode-high-contrast:not(.vscode-high-contrast-light) { color-scheme: dark; }
+html[data-skin="vscode"] body.vscode-dark .sw { border-color: rgba(255, 255, 255, .2); }
+html[data-skin="vscode"] .seg button.on { box-shadow: 0 0 0 1px var(--line-strong); }
+
 /* Swatches in the skin picker */
+.sw[data-s="vscode"] i:nth-child(1) { --c: var(--vscode-editor-background, #ffffff); } .sw[data-s="vscode"] i:nth-child(2) { --c: var(--vscode-button-background, #2b2a27); } .sw[data-s="vscode"] i:nth-child(3) { --c: var(--vscode-textLink-foreground, #c2613f); }
 .sw[data-s="quiet"] i:nth-child(1) { --c: #faf9f5; } .sw[data-s="quiet"] i:nth-child(2) { --c: #2b2a27; } .sw[data-s="quiet"] i:nth-child(3) { --c: #c2613f; }
 .sw[data-s="git"] i:nth-child(1) { --c: #eef1f8; } .sw[data-s="git"] i:nth-child(2) { --c: #1f2bb5; } .sw[data-s="git"] i:nth-child(3) { --c: #ffc34d; }
 .sw[data-s="contact"] i:nth-child(1) { --c: #f4f2ec; } .sw[data-s="contact"] i:nth-child(2) { --c: #151413; } .sw[data-s="contact"] i:nth-child(3) { --c: #d7262e; }

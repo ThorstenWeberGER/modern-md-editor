@@ -15,14 +15,17 @@
   let nextThread = 1;
 
   // ---- settings (kept in this browser only)
-  const SKINS = [
-    ['quiet', 'Quiet'], ['git', 'Git block'], ['contact', 'Contact sheet'], ['departure', 'Departure board'],
-    ['riso', 'Risograph'], ['darkroom', 'Darkroom'], ['distill', 'Distillation'], ['dark2026', 'Dark 2026'],
-  ];
   // A host replaces the local server: the hosted preview and the VS Code plugin set window.MDE_HOST.
   const HOST = window.MDE_HOST || null;
   const EMBEDDED = !!(HOST && HOST.embedded); // inside VS Code: one file, VS Code saves and commits
   if (EMBEDDED) document.documentElement.classList.add('embedded');
+  // Inside VS Code the first skin takes all colours from the VS Code theme, and is the default there.
+  const SKINS = [
+    ...(EMBEDDED ? [['vscode', 'VS Code']] : []),
+    ['quiet', 'Quiet'], ['git', 'Git block'], ['contact', 'Contact sheet'], ['departure', 'Departure board'],
+    ['riso', 'Risograph'], ['darkroom', 'Darkroom'], ['distill', 'Distillation'], ['dark2026', 'Dark 2026'],
+  ];
+  const DEFAULT_SKIN = SKINS[0][0];
   const pref = {
     get(k, d) {
       if (HOST && HOST.prefs) return k in HOST.prefs ? HOST.prefs[k] : d;
@@ -33,9 +36,9 @@
       try { localStorage.setItem('mde.' + k, v); } catch (e) { /* private mode: keep for this visit */ }
     },
   };
-  const settings = { skin: 'quiet', personal: true };
+  const settings = { skin: DEFAULT_SKIN, personal: true };
   function applySkin(id) {
-    if (!SKINS.some(([k]) => k === id)) id = 'quiet';
+    if (!SKINS.some(([k]) => k === id)) id = DEFAULT_SKIN; // a saved VS Code skin outside VS Code: Quiet
     settings.skin = id;
     if (id === 'quiet') delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin = id;
   }
@@ -55,7 +58,7 @@
     const bar = document.querySelector('.bar'), path = $('path');
     HOST.api('/api/title-bar', { back: hex(getComputedStyle(bar).backgroundColor), text: hex(getComputedStyle(path).color) }).catch(() => { /* looks only */ });
   }
-  applySkin(pref.get('skin', 'quiet')); // before first paint of the rest of the page
+  applySkin(pref.get('skin', DEFAULT_SKIN)); // before first paint of the rest of the page
   settings.personal = pref.get('personal', 'on') !== 'off';
 
   async function api(url, body) {
