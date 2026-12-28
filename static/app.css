@@ -12,7 +12,8 @@
   --panel: #ffffff;       /* page, cards, inputs */
   --rail: #f4f3ee;        /* sidebars */
   --hover: #ecebe4;
-  --tint: #e8e6dd;        /* current item, selection */
+  --tint: #e8e6dd;        /* current item */
+  --sel: #e5c4b8;         /* selected text: the accent mixed into the page, 1.6:1 against it (test_themes.js checks) */
   --line: #e6e3d9;
   --line-strong: #d3cfc2;
   --ink: #1f1e1c;
@@ -47,7 +48,7 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; padding: 0; } /* VS Code gives web pages a side padding of 20 px */
 body { background: var(--ground); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; }
-::selection { background: var(--tint); }
+::selection { background: var(--sel); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 3px 12px; border: 1px solid var(--line);
   background: var(--panel); border-radius: var(--rc); cursor: pointer; font-weight: 400; transition: background .15s, border-color .15s; }
@@ -280,7 +281,7 @@ html:not([data-skin]) .side .brand, html[data-skin="vscode"] .side .brand, html[
 .ProseMirror ul[data-type="taskList"] li { display: flex; gap: 10px; }
 .ProseMirror ul[data-type="taskList"] li > label { margin-top: 0; }
 .ProseMirror ul[data-type="taskList"] li > div { flex: 1; }
-.ProseMirror ::selection { background: var(--tint); }
+.ProseMirror ::selection { background: var(--sel); }
 
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
@@ -346,6 +347,7 @@ input[type=password] { border: 1px solid var(--line-strong); border-radius: var(
 /* ---- Skins. Each sets the palette and fonts, plus one signature detail. */
 /* Git block: cool paper, the git section as a cobalt block (the v3.1 look) */
 html[data-skin="git"] {
+  --sel: #c5c8ec;
   --ground: #eef1f8; --panel: #ffffff; --rail: #f7f8fc; --hover: #e9ecf7; --tint: #e3e6ff; --line: #dce1ee; --line-strong: #c4cbe0;
   --ink: #141a33; --ink-2: #2b3250; --ink-soft: #586079; --btn: #1f2bb5; --btn-hi: #2c39cc; --btn-ink: #ffffff; --btn-icon: #ffd27a;
   --clay: #1f2bb5; --mark: #fff0b8; --mark-on: #ffe27a; --mark-line: #e0b52e; --warn: #e0a21c; --warn-bg: #fff4d6; --warn-line: #ffd98a;
@@ -364,6 +366,7 @@ html[data-skin="git"] .git :focus-visible, html[data-skin="git"] .git input:focu
 
 /* Contact sheet: off-white paper, black ink, red marker; a film strip under the top bar */
 html[data-skin="contact"] {
+  --sel: #f3bdbb;
   --ground: #f4f2ec; --panel: #fffdf8; --rail: #ece9e1; --hover: #e4e0d5; --tint: #e3ddcf; --line: #dcd7cb; --line-strong: #bdb6a7;
   --ink: #151413; --ink-2: #33302b; --ink-soft: #5e584f; --btn: #151413; --btn-hi: #33302b; --btn-ink: #f4f2ec; --btn-icon: #ff5a61;
   --clay: #d7262e; --mark: #f8e6c6; --mark-on: #f1d097; --mark-line: #e2a24a; --focus: #d7262e;
@@ -378,6 +381,7 @@ html[data-skin="contact"] .ProseMirror { font-size: 16.5px; }
 
 /* Departure board: signal yellow, black bars, condensed uppercase headings */
 html[data-skin="departure"] {
+  --sel: #cbc8b7;
   --ground: #ffd21f; --panel: #fffbe6; --rail: #ffe36b; --hover: #ffd94a; --tint: #ffcc00; --line: #1a1a1a; --line-strong: #111111;
   --ink: #111111; --ink-2: #222222; --ink-soft: #3d3600; --btn: #111111; --btn-hi: #333333; --btn-ink: #ffd21f; --btn-icon: #ffd21f;
   --clay: #111111; --mark: #fff09a; --mark-on: #ffe14d; --mark-line: #111111; --warn: #111111; --warn-bg: #fff09a; --warn-line: #111111;
@@ -405,6 +409,7 @@ html[data-skin="departure"] .body, html[data-skin="riso"] .body { border-left: 0
 
 /* Risograph: warm paper, blue ink, fluorescent pink rules */
 html[data-skin="riso"] {
+  --sel: #ecb6cb;
   --ground: #f3ebda; --panel: #fbf6ea; --rail: #efe4cf; --hover: #e9dcc2; --tint: #ffd6ec; --line: #e2d3b6; --line-strong: #c9b590;
   --ink: #22328f; --ink-2: #2a3a99; --ink-soft: #4b5594; --btn: #22328f; --btn-hi: #2f4fb5; --btn-ink: #ffffff; --btn-icon: #ff8acb;
   --clay: #c4127a; --mark: #ffe0f0; --mark-on: #ffc2e2; --mark-line: #ff48b0; --warn: #ffc93c; --warn-bg: #fff1c4; --warn-line: #ffc93c;
@@ -420,6 +425,7 @@ html[data-skin="riso"] .empty-title { font-size: 32px; }
 
 /* Darkroom: amber safelight, deep brown ink, condensed spaced capitals */
 html[data-skin="darkroom"] {
+  --sel: #c1b596;
   --ground: #c99320; --panel: #f6e8c3; --rail: #d6a33a; --hover: #e0b453; --tint: #e8b33a; --line: #a87a17; --line-strong: #6b4c0c;
   --ink: #1a1306; --ink-2: #2b2009; --ink-soft: #3b2b0a; --btn: #1a1306; --btn-hi: #33260d; --btn-ink: #e8b33a; --btn-icon: #e8b33a;
   --clay: #1a1306; --mark: #f0cf7e; --mark-on: #e8b33a; --mark-line: #1a1306; --warn: #1a1306; --warn-bg: #f0cf7e; --warn-line: #6b4c0c;
@@ -433,6 +439,7 @@ html[data-skin="darkroom"] .ProseMirror { font-size: 16.5px; }
 
 /* Distillation: parchment, ink, rust; a four-colour band under the top bar */
 html[data-skin="distill"] {
+  --sel: #dcc3b4;
   --ground: #f1ece1; --panel: #fffcf5; --rail: #ebe4d4; --hover: #e3dac6; --tint: #ebd9a6; --line: #ded4bf; --line-strong: #c2b495;
   --ink: #1c1a17; --ink-2: #3a342c; --ink-soft: #5f574b; --btn: #5b2e1f; --btn-hi: #8a3f1c; --btn-ink: #fffcf5; --btn-icon: #ebd9a6;
   --clay: #8a3f1c; --mark: #f3e6bf; --mark-on: #ebd9a6; --mark-line: #d9a441; --focus: #8a3f1c;
@@ -443,6 +450,7 @@ html[data-skin="distill"] .t-quote { font-family: "Newsreader", serif; }
 
 /* Dark 2026: the colours of VS Code's built-in "2026 Dark" theme; system fonts, no font files */
 html[data-skin="dark2026"] {
+  --sel: #213e4c;
   --ground: #191a1b; --panel: #121314; --rail: #191a1b; --hover: #262728; --tint: #313233; --line: #2a2b2c; --line-strong: #3c3e40;
   --ink: #bbbebf; --ink-2: #a6a9aa; --ink-soft: #9a9a9a; --btn: #297aa0; --btn-hi: #2b7da3; --btn-ink: #ffffff; --btn-icon: #cfe9f5;
   --clay: #5aaad0; --mark: #1d3440; --mark-on: #24475a; --mark-line: #3994bc; --warn: #cca700; --warn-bg: #352a05; --warn-line: #b89500;
@@ -459,6 +467,7 @@ html[data-skin="dark2026"] .sw { border-color: rgba(255, 255, 255, .2); }
    sets on every webview. Light, dark and high contrast themes; a theme switch changes them at once. Fonts stay Quiet's.
    The last value of each var() is Quiet's colour, for a theme that leaves one out. */
 html[data-skin="vscode"] {
+  --sel: var(--vscode-editor-selectionBackground, #e5c4b8);
   --panel: var(--vscode-editor-background, #ffffff);
   --ground: var(--vscode-sideBar-background, var(--vscode-editor-background, #faf9f5));
   --rail: var(--vscode-sideBar-background, var(--vscode-editor-background, #f4f3ee));
@@ -491,7 +500,6 @@ html[data-skin="vscode"] {
 html[data-skin="vscode"] body.vscode-dark, html[data-skin="vscode"] body.vscode-high-contrast:not(.vscode-high-contrast-light) { color-scheme: dark; }
 html[data-skin="vscode"] body.vscode-dark .sw { border-color: rgba(255, 255, 255, .2); }
 html[data-skin="vscode"] .seg button.on { box-shadow: 0 0 0 1px var(--line-strong); }
-html[data-skin="vscode"] ::selection, html[data-skin="vscode"] .ProseMirror ::selection { background: var(--vscode-editor-selectionBackground, var(--tint)); }
 
 /* Swatches in the skin picker */
 .sw[data-s="vscode"] i:nth-child(1) { --c: var(--vscode-editor-background, #ffffff); } .sw[data-s="vscode"] i:nth-child(2) { --c: var(--vscode-button-background, #2b2a27); } .sw[data-s="vscode"] i:nth-child(3) { --c: var(--vscode-textLink-foreground, #c2613f); }

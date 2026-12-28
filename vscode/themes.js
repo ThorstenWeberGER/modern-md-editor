@@ -48,7 +48,7 @@ function selection(p, accent) {
 const distinct = (p, ...names) => names.map((n) => p[n]).find((c) => contrast(c, p.ink) > 1.6) || p.ink;
 
 // ---- Read the skins from app.css
-function readSkins(css) {
+function readSkins(css, list = SKINS) {
   const block = (sel) => {
     const at = css.indexOf(sel + ' {');
     if (at < 0) throw new Error('app.css has no block ' + sel);
@@ -58,7 +58,7 @@ function readSkins(css) {
     return vars;
   };
   const root = block(':root');
-  return SKINS.map(([id, name]) => ({ id, name, p: id === 'quiet' ? root : { ...root, ...block(`html[data-skin="${id}"]`) } }));
+  return list.map(([id, name]) => ({ id, name, p: id === 'quiet' ? root : { ...root, ...block(`html[data-skin="${id}"]`) } }));
 }
 
 // ---- One theme from one palette
@@ -73,7 +73,7 @@ function makeTheme(name, p, dark) {
   const number = on(p['del-ink']);
   const soft = on(p['ink-soft']);
   const lineHi = mix(p.panel, p.ground, 0.5);
-  const sel = selection(p, accent);
+  const sel = p.sel || selection(p, accent); // the skin's own (app.css), or made here (Quiet Dark)
   const colors = {
     foreground: p.ink, descriptionForeground: soft, disabledForeground: p['ink-soft'], errorForeground: on(p.err),
     focusBorder: p.focus, 'selection.background': sel, 'icon.foreground': p['ink-soft'],
@@ -194,4 +194,4 @@ function writeThemes(root, pluginDir) {
   return themes;
 }
 
-module.exports = { buildThemes, writeThemes, contrast, readSkins, SKINS };
+module.exports = { buildThemes, writeThemes, contrast, readSkins, SKINS, selection, readable, distinct };

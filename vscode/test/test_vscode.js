@@ -186,7 +186,7 @@ function makeContext() {
     out.doc = get(document.querySelector('.ProseMirror'), 'color');
     out.button = get(document.querySelector('#ask-btn'), 'backgroundColor');
     out.scheme = get(b, 'colorScheme');
-    out.selection = getComputedStyle(document.querySelector('.ProseMirror p'), '::selection').backgroundColor;
+    out.selection = getComputedStyle(document.querySelector('#path'), '::selection').backgroundColor; // the editor hides it while a node is selected
     h.style.setProperty('--vscode-button-background', 'rgb(200, 30, 40)');
     await settle();
     out.switched = get(document.querySelector('#ask-btn'), 'backgroundColor');

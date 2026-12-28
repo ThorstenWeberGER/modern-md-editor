@@ -57,10 +57,17 @@ for (const t of expected) {
   if (skins[id]) { // a light theme follows its skin
     check(c['editor.background'] === skins[id].panel, `${t.label}: editor background ${c['editor.background']} is not the skin's ${skins[id].panel}`);
     check(c['editor.foreground'] === skins[id].ink, `${t.label}: editor text ${c['editor.foreground']} is not the skin's ${skins[id].ink}`);
+    check(sel === skins[id].sel, `${t.label}: selection ${sel} is not the skin's ${skins[id].sel}`);
     check(c['sideBar.background'] === skins[id].rail, `${t.label}: sidebar ${c['sideBar.background']} is not the skin's ${skins[id].rail}`);
   } else {
     check(id === 'quiet-dark' && theme.type === 'dark', `${t.label}: unexpected theme without a skin`);
   }
+}
+
+// Selected text in the app: every skin's --sel stands out from its page, and text on it stays readable.
+for (const s of readSkins(css, [...SKINS, ['dark2026', 'Dark 2026']])) {
+  const a = contrast(s.p.sel, s.p.panel), b = contrast(s.p.ink, s.p.sel);
+  check(a >= 1.6 && b >= 4.5, `skin ${s.name}: selection ${s.p.sel} stands out ${a.toFixed(2)} (needs 1.6), text on it ${b.toFixed(2)} (needs 4.5)`);
 }
 
 console.log(problems.length ? problems.join('\n') : `${expected.length} themes checked. ALL PASSED`);
