@@ -491,6 +491,7 @@ html[data-skin="vscode"] {
 html[data-skin="vscode"] body.vscode-dark, html[data-skin="vscode"] body.vscode-high-contrast:not(.vscode-high-contrast-light) { color-scheme: dark; }
 html[data-skin="vscode"] body.vscode-dark .sw { border-color: rgba(255, 255, 255, .2); }
 html[data-skin="vscode"] .seg button.on { box-shadow: 0 0 0 1px var(--line-strong); }
+html[data-skin="vscode"] ::selection, html[data-skin="vscode"] .ProseMirror ::selection { background: var(--vscode-editor-selectionBackground, var(--tint)); }
 
 /* Swatches in the skin picker */
 .sw[data-s="vscode"] i:nth-child(1) { --c: var(--vscode-editor-background, #ffffff); } .sw[data-s="vscode"] i:nth-child(2) { --c: var(--vscode-button-background, #2b2a27); } .sw[data-s="vscode"] i:nth-child(3) { --c: var(--vscode-textLink-foreground, #c2613f); }

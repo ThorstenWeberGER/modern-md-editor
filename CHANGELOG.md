@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0.0, every r
 
 ## 1.1.0 (unreleased)
 
+- **Selected text stands out:** in the VS Code plugin, selected text takes VS Code's own text selection colour, as in VS Code's text editor. The Modern MD colour themes get a clearly visible selection colour (the accent mixed into the page); before, a selection in Quiet Dark was hardly visible.
 - **VS Code plugin follows your VS Code theme:** the plugin takes every colour from the current VS Code colour theme (light, dark and high contrast) and changes at once when you switch themes. Its Settings no longer offer skins, and a skin picked in 1.0 is ignored. The app outside VS Code keeps its eight skins.
 - **Modern look:** title bar, top bar and left bar are one calm surface, as in Windows 11 apps, with flat controls and the system's own font. On Windows 11 the title bar takes the app's colour instead of plain blue and follows the look you choose. The Windows app has its own icon.
 - **The left bar looks like VS Code's,** with compact file rows. Branch, Fetch, Push/Pull, Save and Commit sit together at the top; in a folder without Git they are greyed out.

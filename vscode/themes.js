@@ -35,6 +35,15 @@ function readable(fg, bg, ratio = 4.5) {
   for (let t = 0; t <= 1; t += 0.02) { const c = mix(fg, to, t); if (contrast(c, bg) >= ratio) return c; }
   return to;
 }
+// Selected text: the accent mixed into the page until it stands out (1.6:1 against the page) while text on it
+// stays readable (4.5:1). The tint of the skins is too close to the page for a selection.
+function selection(p, accent) {
+  for (let t = 0.1; t <= 0.9; t += 0.02) {
+    const c = mix(p.panel, accent, t);
+    if (contrast(c, p.panel) >= 1.6) return contrast(p.ink, c) >= 4.5 ? c : mix(p.panel, accent, t - 0.02);
+  }
+  return mix(p.panel, accent, 0.3);
+}
 // The first colour that is clearly different from ink, else ink (two-colour skins).
 const distinct = (p, ...names) => names.map((n) => p[n]).find((c) => contrast(c, p.ink) > 1.6) || p.ink;
 
@@ -64,9 +73,10 @@ function makeTheme(name, p, dark) {
   const number = on(p['del-ink']);
   const soft = on(p['ink-soft']);
   const lineHi = mix(p.panel, p.ground, 0.5);
+  const sel = selection(p, accent);
   const colors = {
     foreground: p.ink, descriptionForeground: soft, disabledForeground: p['ink-soft'], errorForeground: on(p.err),
-    focusBorder: p.focus, 'selection.background': p.tint, 'icon.foreground': p['ink-soft'],
+    focusBorder: p.focus, 'selection.background': sel, 'icon.foreground': p['ink-soft'],
     'widget.shadow': dark ? '#00000066' : '#2826201f', 'widget.border': p['line-strong'],
     'textLink.foreground': accent, 'textLink.activeForeground': accent,
     'textBlockQuote.background': p.ground, 'textBlockQuote.border': p['mark-line'],
@@ -74,7 +84,7 @@ function makeTheme(name, p, dark) {
 
     'editor.background': bg, 'editor.foreground': p.ink,
     'editorCursor.foreground': accent, 'editor.lineHighlightBackground': lineHi, 'editor.lineHighlightBorder': lineHi,
-    'editor.selectionBackground': p.tint, 'editor.inactiveSelectionBackground': p.hover,
+    'editor.selectionBackground': sel, 'editor.inactiveSelectionBackground': mix(p.panel, sel, 0.6),
     'editor.selectionHighlightBackground': p.mark, 'editor.wordHighlightBackground': p.hover,
     'editor.wordHighlightStrongBackground': p.mark,
     'editor.findMatchBackground': p['mark-on'], 'editor.findMatchBorder': p['mark-line'],

@@ -51,6 +51,8 @@ for (const t of expected) {
     const r = contrast(tc.settings.foreground, c['editor.background']);
     check(r >= 4.5, `${t.label}: code colour for ${tc.scope[0]} has contrast ${r.toFixed(2)}, needs 4.5`);
   }
+  const sel = c['editor.selectionBackground'], selPage = contrast(sel, c['editor.background']), selText = contrast(c['editor.foreground'], sel);
+  check(selPage >= 1.6 && selText >= 4.5, `${t.label}: selection ${sel} stands out ${selPage.toFixed(2)} (needs 1.6), text on it ${selText.toFixed(2)} (needs 4.5)`);
   const id = path.basename(t.file).replace('-color-theme.json', '');
   if (skins[id]) { // a light theme follows its skin
     check(c['editor.background'] === skins[id].panel, `${t.label}: editor background ${c['editor.background']} is not the skin's ${skins[id].panel}`);

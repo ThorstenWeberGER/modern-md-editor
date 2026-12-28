@@ -179,22 +179,25 @@ function makeContext() {
     h.style.setProperty('--vscode-editor-background', 'rgb(30, 31, 32)');
     h.style.setProperty('--vscode-editor-foreground', 'rgb(204, 204, 204)');
     h.style.setProperty('--vscode-button-background', 'rgb(0, 120, 212)');
+    h.style.setProperty('--vscode-editor-selectionBackground', 'rgb(38, 79, 120)');
     b.classList.add('vscode-dark');
     await settle();
     out.panel = getComputedStyle(h).getPropertyValue('--panel').trim();
     out.doc = get(document.querySelector('.ProseMirror'), 'color');
     out.button = get(document.querySelector('#ask-btn'), 'backgroundColor');
     out.scheme = get(b, 'colorScheme');
+    out.selection = getComputedStyle(document.querySelector('.ProseMirror p'), '::selection').backgroundColor;
     h.style.setProperty('--vscode-button-background', 'rgb(200, 30, 40)');
     await settle();
     out.switched = get(document.querySelector('#ask-btn'), 'backgroundColor');
-    ['--vscode-editor-background', '--vscode-editor-foreground', '--vscode-button-background'].forEach((v) => h.style.removeProperty(v));
+    ['--vscode-editor-background', '--vscode-editor-foreground', '--vscode-button-background', '--vscode-editor-selectionBackground'].forEach((v) => h.style.removeProperty(v));
     b.classList.remove('vscode-dark');
     return out;
   });
   check('the plugin always uses the VS Code skin', look.skin === 'vscode', look);
   check('VS Code skin takes the theme colours', look.panel === 'rgb(30, 31, 32)' && look.doc === 'rgb(204, 204, 204)' && look.button === 'rgb(0, 120, 212)' && look.scheme === 'dark', look);
   check('a theme switch changes the colours at once', look.switched === 'rgb(200, 30, 40)', look);
+  check("selected text uses VS Code's selection colour", look.selection === 'rgb(38, 79, 120)', look);
 
   // checklists: a checkbox in the page, plain "- [ ]" in the file, spacing kept; numbered and mixed lists stay as written
   const edited = async (md) => {
