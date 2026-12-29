@@ -256,6 +256,20 @@ html:not([data-skin]) .side .brand, html[data-skin="vscode"] .side .brand, html[
 .ProseMirror code { font-family: var(--mono); font-size: .84em; background: var(--rail); padding: 1px 5px; border-radius: 4px; }
 .ProseMirror pre { background: var(--rail); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; overflow: auto; white-space: pre; font-size: 14px; line-height: 1.55; }
 .ProseMirror pre code { background: none; padding: 0; font-size: inherit; }
+/* Diagrams (code blocks with the language "mermaid"): the picture; the text only while the cursor is in it, or when it cannot be drawn. */
+.ProseMirror .diagram > pre { display: none; margin: 0 0 8px; max-height: 45vh; }
+.ProseMirror .diagram.editing > pre, .ProseMirror .diagram.failed > pre { display: block; }
+.ProseMirror .diagram-view { position: relative; white-space: normal; user-select: none; }
+.ProseMirror .diagram.pending .diagram-view { min-height: 80px; }
+.ProseMirror .diagram-picture { cursor: pointer; overflow: auto; }
+.ProseMirror .diagram-picture img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.ProseMirror .diagram.full .diagram-picture img { max-width: none; }
+.ProseMirror .diagram.failed .diagram-picture img { opacity: .4; }
+.ProseMirror .diagram-bar { position: absolute; z-index: 1; top: 4px; right: 4px; display: flex; gap: 4px; opacity: 0; font: 13px/1.45 var(--ui); }
+.ProseMirror .diagram.editing .diagram-bar { position: static; justify-content: flex-end; margin-bottom: 8px; } /* beside a small diagram, not on it */
+.ProseMirror .diagram:hover .diagram-bar, .ProseMirror .diagram-bar:focus-within, .ProseMirror .diagram.editing .diagram-bar { opacity: 1; }
+.ProseMirror .diagram.editing .diagram-edit, .ProseMirror .diagram:not(.editing) .diagram-done, .ProseMirror .diagram.failed .diagram-bar { display: none; }
+.ProseMirror .diagram-note { font: 13px/1.5 var(--mono); color: var(--ink-2); background: var(--warn-bg); border-left: 3px solid var(--warn); padding: 6px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* HTML: harmless tags are shown, everything else as raw text. Always kept as written. */
 .ProseMirror .md-html-view { cursor: default; }
 .ProseMirror .md-html-view summary { cursor: pointer; }
@@ -561,7 +575,7 @@ html[data-skin="vscode"] .seg button.on { box-shadow: 0 0 0 1px var(--line-stron
 :root.vscode .seg button { min-height: calc(var(--mde-ui) * 22 / 13); border-radius: 4px; }
 :root.vscode .bubble button, :root.vscode .chips button, :root.vscode .change .undo { min-height: 0; padding: 3px 9px; }
 :root.vscode .ProseMirror pre { font-size: calc(var(--mde-doc) * 14 / 17); }
-:root.vscode .ProseMirror .md-html { font-size: calc(var(--mde-doc) * 13 / 17); }
+:root.vscode .ProseMirror .diagram-note, :root.vscode .ProseMirror .md-html { font-size: calc(var(--mde-doc) * 13 / 17); }
 :root.vscode .ProseMirror table { font-size: calc(var(--mde-doc) * 15 / 17); }
 /* ---- end VS Code text sizes */
 

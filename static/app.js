@@ -5,7 +5,7 @@
   const SLASH_ITEMS = [
     { id: 'h1', label: 'Heading 1' }, { id: 'h2', label: 'Heading 2' }, { id: 'h3', label: 'Heading 3' },
     { id: 'bullet', label: 'Bullet list' }, { id: 'ordered', label: 'Numbered list' }, { id: 'task', label: 'Task list' },
-    { id: 'quote', label: 'Quote' }, { id: 'codeblock', label: 'Code block' }, { id: 'table', label: 'Table' }, { id: 'hr', label: 'Divider' },
+    { id: 'quote', label: 'Quote' }, { id: 'codeblock', label: 'Code block' }, { id: 'diagram', label: 'Diagram (Mermaid)' }, { id: 'table', label: 'Table' }, { id: 'hr', label: 'Divider' },
   ];
 
   const S = { repo: '', local: false, version: '', path: '', files: [], branch: '', mode: 'fmt', frontMatter: '', baseline: '', dirty: false, busy: false, threads: [], active: null };

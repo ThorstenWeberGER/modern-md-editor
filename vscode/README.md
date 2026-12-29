@@ -17,6 +17,7 @@ To open markdown files here every time, right-click a file's tab, choose **Reope
 ## Features
 
 - **Pictures** stored in your workspace show in the text.
+- **Diagrams:** Mermaid code blocks show as pictures in the colours of your theme. Click one to change its text.
 - **HTML stays as it is:** harmless HTML shows as on GitHub, everything else as plain text in a grey box. Nothing in it runs, and it is saved exactly as written.
 - **Follows your VS Code theme:** light, dark or high contrast, and it changes when you switch themes. The document is set in Literata, a serif made for reading on screen.
 - **Colour themes** for the whole window: run **Preferences: Color Theme** and pick "Modern MD: ...".

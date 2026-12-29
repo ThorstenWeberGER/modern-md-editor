@@ -522,6 +522,38 @@ Text.
     check("table takes the place of an empty line", h.endswith("Last.\n\n"+T+"\n"), h)
     q.keyboard.press("Control+z"); expect(E.locator("table")).to_have_count(1); check("table: one undo removes it", True)
     check("safe html, right click, image and table: no console/page errors (intended: 415 for src=x, 404 for the missing image)", len(qerrs)==2 and "415" in qerrs[0] and "404" in qerrs[1], qerrs)
+    # --- diagrams (Mermaid)
+    def until(js,arg):  # not wait_for_function: some Playwright versions need eval for it, which the page forbids
+        for _ in range(100):
+            if q.evaluate(js,arg): return
+            q.wait_for_timeout(100)
+        raise AssertionError("never true: "+js)
+    EX=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","docs","mermaid-examples.md"),encoding="utf-8").read()
+    BADD="# Bad\n\n```mermaid\nflowchart LR\n  A[\"<img src=x onerror=window.__bad=1>\"] --> B\n  click A \"javascript:window.__bad=1\"\n```\n\n```mermaid\nflowchart LR\n  A -->\n```\n\n```sql\nselect 1;\n```\n\nText.\n"
+    open(f"{ROOT}/notes/diagrams.md","w",encoding="utf-8").write(EX); open(f"{ROOT}/notes/bad-diagrams.md","w").write(BADD)
+    asked=[]; q.on("request",lambda r:asked.append(r.url)); q.reload(); expect(q.locator("#files li[data-path='shown.md']")).to_be_visible()
+    openf("shown.md"); check("diagram library not loaded without a diagram", not any("mermaid.js" in u for u in asked))
+    openf("diagrams.md"); D=E.locator(".diagram"); n=EX.count("```mermaid"); expect(D).to_have_count(n); expect(E.locator(".diagram.pending")).to_have_count(0)
+    drawn=lambda: q.evaluate("()=>[...document.querySelectorAll('.diagram img')].filter(i=>i.naturalWidth>0).length")
+    until("(n)=>[...document.querySelectorAll('.diagram img')].filter(i=>i.naturalWidth>0).length===n",n)
+    check("diagrams: every type in the examples is drawn, text hidden, file unchanged", drawn()==n and E.locator(".diagram pre:visible, .diagram.failed").count()==0 and q.locator("#state").inner_text()=="Saved", (drawn(),n))
+    src=lambda: D.nth(0).locator("img").get_attribute("src")
+    old=src(); q.evaluate("()=>{document.documentElement.dataset.skin='dark2026'}"); until("(o)=>document.querySelector('.diagram img').src!==o",old); check("diagrams: a new skin redraws them in its colours", True)
+    q.evaluate("()=>{delete document.documentElement.dataset.skin}"); until("(o)=>document.querySelector('.diagram img').src===o",old)
+    D.nth(0).locator(".diagram-picture").click(); expect(D.nth(0).locator("pre")).to_be_visible(); q.keyboard.press("End"); q.keyboard.press("Enter"); q.keyboard.type("  G --> Z[Report]")
+    until("(o)=>document.querySelector('.diagram img').src!==o",old); check("diagram: a click opens its text, the picture follows while typing", "Report" in src())
+    q.keyboard.press("Escape"); expect(D.nth(0).locator("pre")).to_be_hidden(); h=saved("diagrams.md")
+    check("diagram edited: only that line changes in the file", h==EX.replace("flowchart LR\n","flowchart LR\n  G --> Z[Report]\n",1), h[:300])
+    openf("bad-diagrams.md"); expect(D.nth(1).locator(".diagram-note")).to_contain_text("cannot be drawn"); expect(D.nth(1).locator("pre")).to_be_visible()
+    check("diagram with a mistake: text and reason shown; other code blocks as before", D.count()==2 and D.nth(1).locator("img").is_hidden() and E.locator("pre",has_text="select 1").is_visible())
+    expect(D.nth(0).locator("img")).to_be_visible(); check("hostile diagram: a picture only, nothing runs", q.evaluate("()=>window.__bad===undefined") and E.locator("svg, a[href^='javascript']").count()==0 and D.nth(0).locator("img").get_attribute("src").startswith("data:image/svg+xml"))
+    E.locator("p",has_text="Text.").click(); q.keyboard.press("End"); q.keyboard.press("Enter"); q.keyboard.type("/diagram"); q.keyboard.press("Enter"); expect(D).to_have_count(3); expect(D.nth(2).locator("img")).to_be_visible()
+    h=saved("bad-diagrams.md"); check("slash menu inserts a diagram", h.startswith(BADD) and "\n```mermaid\nflowchart LR\n  A[Start]" in h, h)
+    ai=q.evaluate("""()=>{const F='```',el=document.body.appendChild(document.createElement('div')),e=MdEditor.create(el,{}),code='flowchart LR\\n  A --> B';
+      const run=(from,to,text)=>{e.setMarkdown('Hi.\\n\\n'+F+'mermaid\\n'+code+'\\n'+F+'\\n\\nEnd.\\n');e.addAnchor(1,from,to);e.replaceAnchor(1,text,e.getAnchor(1).markdown);return e.getMarkdown()};
+      const s=6,out=[run(s,s+code.length,F+'mermaid\\nflowchart TB\\n  C --> D\\n'+F),run(s,s+12,'flowchart TB'),run(s,s+code.length,'Just text.')];e.destroy();el.remove();return out}""")
+    check("AI change of a diagram: same block, part of it, or text in its place", ai==["Hi.\n\n```mermaid\nflowchart TB\n  C --> D\n```\n\nEnd.\n","Hi.\n\n```mermaid\nflowchart TB\n  A --> B\n```\n\nEnd.\n","Hi.\n\nJust text.\n\nEnd.\n"], ai)
+    check("diagrams: no console/page errors, nothing from the web", len(qerrs)==2 and all(u.startswith(("http://127.0.0.1","data:")) for u in asked), (qerrs,[u for u in asked if "127.0.0.1" not in u][:3]))
     b.close()
 finally:
   srv.terminate()

@@ -14,7 +14,7 @@ A markdown editor for Git repos and plain folders with an AI panel. Three ways t
 
 ## Commands
 - Run: `python md_editor.py [folder-with-repos]` (own window; `--browser` for the server and browser)
-- Rebuild the editor bundle after editing `src/editor.js`: `npm install && npm run build` (writes `static/editor.js`, committed)
+- Rebuild the editor bundle after editing `src/`: `npm install && npm run build` (writes `static/editor.js` and the diagram library `static/mermaid.js`, both committed)
 - Tests: see `tests/README.md`. All suites must pass before you finish.
 - Plugin: `cd vscode && npm run package` (writes `modern-md-editor.vsix`)
 - Executable for this system: `pip install nuitka zstandard pywebview && python packaging/build_exe.py` (needs a C compiler), then `python packaging/smoke_test.py dist/modern-md-editor.exe` (on Windows it also checks the window)

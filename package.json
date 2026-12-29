@@ -1,10 +1,10 @@
 {
   "name": "modern-md-editor-bundle",
   "version": "1.0.0",
-  "description": "Builds static/editor.js",
+  "description": "Builds static/editor.js and static/mermaid.js",
   "main": "index.js",
   "scripts": {
-    "build": "esbuild src/editor.js --bundle --minify --format=iife --outfile=static/editor.js"
+    "build": "esbuild src/editor.js src/mermaid.js --bundle --minify --format=iife --outdir=static"
   },
   "keywords": [],
   "author": "",
@@ -21,6 +21,7 @@
     "@tiptap/pm": "2.27.3",
     "@tiptap/starter-kit": "2.27.3",
     "esbuild": "0.28.2",
+    "mermaid": "13.0.0",
     "tiptap-markdown": "0.8.10"
   },
   "private": true

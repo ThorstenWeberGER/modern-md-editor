@@ -221,6 +221,19 @@ function makeContext() {
   doc.set('# Guide\r\n\r\nChanged outside.\r\n');
   await page.locator('#editor p', { hasText: 'Changed outside.' }).waitFor();
 
+  // diagrams: the library loads under the webview's CSP (nonce), the picture takes the VS Code colours, the file stays
+  const diagram = '# Guide\r\n\r\n```mermaid\r\nflowchart LR\r\n  A --> B\r\n```\r\n\r\nChanged outside.\r\n';
+  doc.set(diagram);
+  const drawn = () => page.waitForFunction((old) => { const i = document.querySelector('.diagram img'); return i && i.naturalWidth > 0 && i.src !== old && i.src; }, drawn.last || '', { timeout: 15000 }).then((h) => h.jsonValue()).then((v) => (drawn.last = v));
+  const light = await drawn();
+  check('diagram drawn in the plugin, its text hidden', light.startsWith('data:image/svg+xml') && !(await page.locator('.diagram pre').isVisible()));
+  await page.evaluate(() => { document.documentElement.style.setProperty('--vscode-editor-foreground', 'rgb(1, 200, 3)'); });
+  check('diagram follows the VS Code theme', decodeURIComponent(await drawn()).includes('#01c803'));
+  check('showing a diagram does not change the file', doc.getText() === diagram, doc.getText());
+  await page.evaluate(() => { document.documentElement.style.removeProperty('--vscode-editor-foreground'); });
+  doc.set('# Guide\r\n\r\nChanged outside.\r\n');
+  await page.locator('.diagram').waitFor({ state: 'detached' });
+
   // Ask Claude through the plugin (fake claude CLI on PATH)
   const hasFake = (process.env.PATH || '').split(path.delimiter).some((d) => d === '/tmp/mdtest/bin');
   if (hasFake) {

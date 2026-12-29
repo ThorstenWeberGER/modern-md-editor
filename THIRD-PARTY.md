@@ -18,6 +18,10 @@ Built from `src/editor.js` with esbuild (`npm run build`). It contains:
 
 Each package's licence text is in its folder under `node_modules/` after `npm install`.
 
+## Diagram library (`static/mermaid.js`)
+
+Built from `src/mermaid.js` with esbuild (`npm run build`): Mermaid 13.0.0, MIT. It contains code adapted from d3 and other projects; all licence texts are in `static/mermaid-LICENSE.txt`.
+
 ## Executables
 
 All executables are compiled with Nuitka (Apache-2.0) and include Python (PSF License).

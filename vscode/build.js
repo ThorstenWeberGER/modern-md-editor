@@ -6,7 +6,7 @@ const ROOT = path.resolve(__dirname, '..');
 const MEDIA = path.join(__dirname, 'media');
 fs.rmSync(MEDIA, { recursive: true, force: true });
 fs.mkdirSync(path.join(MEDIA, 'fonts'), { recursive: true });
-for (const f of ['editor.js', 'app.js', 'index.html']) fs.copyFileSync(path.join(ROOT, 'static', f), path.join(MEDIA, f));
+for (const f of ['editor.js', 'mermaid.js', 'mermaid-LICENSE.txt', 'app.js', 'index.html']) fs.copyFileSync(path.join(ROOT, 'static', f), path.join(MEDIA, f));
 fs.copyFileSync(path.join(ROOT, 'static', 'app.css'), path.join(MEDIA, 'app.css'));
 for (const f of fs.readdirSync(path.join(ROOT, 'static', 'fonts'))) fs.copyFileSync(path.join(ROOT, 'static', 'fonts', f), path.join(MEDIA, 'fonts', f));
 fs.copyFileSync(path.join(ROOT, 'shared', 'prompt.js'), path.join(MEDIA, 'prompt.js'));

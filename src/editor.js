@@ -12,6 +12,7 @@ import { Markdown } from 'tiptap-markdown'
 import { MarkdownSerializerState } from '@tiptap/pm/markdown'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { Diagrams, quietLoad } from './diagrams.js'
 
 const anchorKey = new PluginKey('threadAnchors')
 const slashKey = new PluginKey('slashMenu')
@@ -353,6 +354,7 @@ function create(el, opts) {
       makeHtmlBlock(opts.imageUrl), makeHtmlInline(opts.imageUrl), makeImage(opts.imageUrl),
       // html: true lets markdown-it recognise HTML; our two HTML nodes keep it as raw text.
       Markdown.configure({ html: true, bulletListMarker: '-', tightLists: true, linkify: false }),
+      Diagrams,
       Anchors(opts),
       Slash(opts),
     ],
@@ -459,13 +461,14 @@ function create(el, opts) {
     task: (c) => c.toggleTaskList(),
     quote: (c) => c.toggleBlockquote(),
     codeblock: (c) => c.toggleCodeBlock(),
+    diagram: (c) => c.insertContent({ type: 'codeBlock', attrs: { language: 'mermaid' }, content: [{ type: 'text', text: 'flowchart LR\n  A[Start] --> B{Choice}\n  B -->|yes| C[Do it]\n  B -->|no| D[Stop]' }] }),
     table: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
     hr: (c) => c.setHorizontalRule(),
   }
 
   return {
     // Loading a file must not be undoable: undo would empty the editor.
-    setMarkdown(text) { editor.chain().setMeta('addToHistory', false).setContent(text, false).run(); remember(text) },
+    setMarkdown(text) { editor.chain().setMeta('addToHistory', false).setContent(text, false).command(({ tr }) => { quietLoad(tr); return true }).run(); remember(text) },
     getMarkdown() { return markdown() },
     // Current selection as markdown plus its positions and screen rectangle, or null if empty.
     getSelection() {
@@ -497,6 +500,21 @@ function create(el, opts) {
     replaceAnchor(id, markdown, expectMarkdown) {
       const a = this.getAnchor(id)
       if (!a || a.markdown !== expectMarkdown) return false
+      const $from = editor.state.doc.resolve(a.from)
+      if ($from.parent.type.spec.code && a.to <= $from.end()) {
+        // Inside a code block (a diagram's text too) the answer is code. Its fences belong to the block that is there.
+        const fenced = /^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?\1$/.exec(markdown.trim())
+        const whole = a.from === $from.start() && a.to === $from.end()
+        if (fenced || !whole) {
+          const code = fenced ? fenced[2] : markdown
+          const tr = editor.state.tr
+          if (code) tr.replaceWith(a.from, a.to, editor.schema.text(code)); else tr.delete(a.from, a.to)
+          editor.view.dispatch(tr)
+          if (code) this.addAnchor(id, a.from, a.from + code.length)
+          return true
+        }
+        a.from = $from.before(); a.to = $from.after() // text instead of code: it takes the place of the block
+      }
       const before = editor.state.doc.content.size
       // Plain text is inserted with the marks found at the cut; clear them so a bold passage does not make its replacement bold.
       const ok = editor.chain().command(({ tr }) => { tr.setStoredMarks([]); return true })
@@ -510,7 +528,8 @@ function create(el, opts) {
       const a = this.getAnchor(id)
       if (!a) return
       const el = editor.view.domAtPos(a.from).node
-      const node = el.nodeType === 1 ? el : el.parentElement
+      let node = el.nodeType === 1 ? el : el.parentElement
+      node = (node && node.closest('.diagram')) || node // the text of a diagram may be hidden
       if (node && node.scrollIntoView) node.scrollIntoView({ block: 'center', behavior: 'smooth' })
     },
     cmd(name) { const f = COMMANDS[name]; return f ? f(editor.chain().focus()).run() : false },

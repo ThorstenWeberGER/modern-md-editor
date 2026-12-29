@@ -125,6 +125,7 @@ chmod +x modern-md-editor-linux && ./modern-md-editor-linux ~/Documents/GitHub
 
 - **Find files fast.** Your files show as folders you can open and close. Type in the filter to narrow the list, or press Ctrl+P to jump to any file in the open folder by typing part of its name.
 - **See your pictures.** Images stored with your documents show in the text, as on GitHub.
+- **See and draw diagrams.** Flowcharts, timelines, Gantt charts and more, written as [Mermaid](https://mermaid.js.org) text, show as pictures, as on GitHub, also without internet. Click one to change its text and watch the picture follow, or type `/diagram` on an empty line to start a new one. You can also select its text and ask the assistant to change it. [Examples](docs/mermaid-examples.md)
 - **Read pages that mix markdown and HTML.** Harmless HTML (web code) shows much as on GitHub: centred pictures, tables, fold-out sections. It stays in the file exactly as it was. Code that could do harm never runs; it shows as plain text in a grey box. The **Markdown** button shows the plain text when you need to change it.
 - **Tick off checklists.** Lists with `[ ]` and `[x]` show boxes you can tick.
 - **Work in any folder.** Folders that are not on GitHub work too: Save simply writes the file.

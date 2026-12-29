@@ -36,6 +36,7 @@ STATIC_TYPES = {
     "desktop-shim.js": "text/javascript; charset=utf-8",
     "app.css": "text/css; charset=utf-8",
     "editor.js": "text/javascript; charset=utf-8",
+    "mermaid.js": "text/javascript; charset=utf-8",
 }
 FONT_RE = re.compile(r"^fonts/[a-z0-9-]+\.woff2$")  # bundled fonts only: no other path can match
 MAX_BODY = 8 * 1024 * 1024

@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
         base = url.split("/static/")[0]
         html = urllib.request.urlopen(url, timeout=20).read().decode()
         assert "Modern MD Editor" in html, "page not served"
-        for path in ("/static/app.js", "/static/editor.js", "/static/fonts/literata-latin-wght-normal.woff2"):
+        for path in ("/static/app.js", "/static/editor.js", "/static/mermaid.js", "/static/fonts/literata-latin-wght-normal.woff2"):
             assert urllib.request.urlopen(base + path, timeout=20).status == 200, path
         req = urllib.request.Request(base + "/api/files?repo=demo", headers={"X-Token": token})
         assert "README.md" in urllib.request.urlopen(req, timeout=20).read().decode(), "file list wrong"

@@ -17,6 +17,7 @@ DIST = HERE / "dist"
 shutil.rmtree(DIST, ignore_errors=True)
 DIST.mkdir()
 shutil.copy(STATIC / "editor.js", DIST / "editor.js")
+shutil.copy(STATIC / "mermaid.js", DIST / "mermaid.js")
 shutil.copytree(STATIC / "fonts", DIST / "fonts")
 shutil.copy(STATIC / "app.css", DIST / "app.css")
 shutil.copy(HERE / "preview-shim.js", DIST / "preview-shim.js")

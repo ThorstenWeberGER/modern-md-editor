@@ -95,6 +95,7 @@ try:
     c.request("GET", "/static/index.html"); r = c.getresponse(); r.read(); check("page needs token", r.status == 403)
     c.request("GET", "/static/index.html?t=" + tok); r = c.getresponse(); html = r.read().decode(); check("index served with CSP", r.status == 200 and "Content-Security-Policy" in dict(r.getheaders()) and "Modern MD Editor" in html)
     c.request("GET", "/static/desktop-shim.js"); r = c.getresponse(); r.read(); check("desktop shim served", r.status == 200)
+    c.request("GET", "/static/mermaid.js"); r = c.getresponse(); r.read(); check("diagram library served", r.status == 200)
     c.request("GET", "/static/../md_editor.py"); r = c.getresponse(); check("static traversal refused", r.status == 404); r.read()
 
     # local folder without Git
